@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Manual handoff{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('case_detail', case_id=d.case_id) }}">← {{ p.case.token }} {{ p.case.title }}</a></p>
+<h1>Manual handoff: {{ DRAFT_KINDS[d.kind] }}</h1>
+
+<section class="panel" aria-labelledby="h-check">
+  <h2 id="h-check">Checklist</h2>
+  <ol class="steps">
+    {% if d.kind == 'appeal' %}
+      <li>Open the appeal route: {% if agency.appeal_url %}<a href="{{ agency.appeal_url }}" target="_blank" rel="noreferrer noopener">appeal instructions</a>{% else %}<a href="{{ pack.appeal.url }}" target="_blank" rel="noreferrer noopener">{{ pack.appeal.body }}</a>{% endif %}. {{ agency.appeal_notes }}</li>
+      {% if p.case.jurisdiction == 'us-nj' %}<li>For a GRC complaint, download the GRC's official PDF and complete it in your own words. Follow the GRC's instructions for permitted attachments.</li>{% endif %}
+      <li>Attach the original request, the agency's response and any evidence the appeal body asks for (download from the case page or the case bundle).</li>
+    {% else %}
+      <li>Open the agency route:
+        {% if agency.portal_url %}<a href="{{ agency.portal_url }}" target="_blank" rel="noreferrer noopener">portal</a>{% endif %}
+        {% if agency.mailing_address %}<span class="pre">{{ agency.mailing_address }}</span>{% endif %}
+        {% if agency.submission_email %}{{ agency.submission_email }}{% endif %}
+        (verified {{ agency.verified_on }} from <a href="{{ agency.source_url }}" target="_blank" rel="noreferrer noopener">source</a>)</li>
+      {% if agency.form_url or agency.form_required %}<li>Use the official form: <a href="{{ agency.form_url or pack.form.url }}" target="_blank" rel="noreferrer noopener">form link</a>. Complete any statements and signature yourself.</li>{% endif %}
+    {% endif %}
+    {% if d.kind == 'appeal' and p.case.jurisdiction == 'us-nj' %}
+    <li>Use the notes below to organize your facts. Attach a copy of the completed complaint when recording the submission.</li>
+    {% else %}
+    <li>Copy the subject and text below. Keep the reference {{ p.case.token }}.</li>
+    {% endif %}
+    <li>Complete any login, CAPTCHA, signature or payment yourself.</li>
+    <li>Save the confirmation page, receipt or tracking number and record it below.</li>
+  </ol>
+</section>
+
+<section class="panel">
+  <h2>{{ 'Case notes for your complaint' if d.kind == 'appeal' and p.case.jurisdiction == 'us-nj' else 'Text to submit' }}</h2>
+  <p><strong>Subject:</strong> {{ p.subject }}</p>
+  <pre class="body">{{ p.body }}</pre>
+  {% if p.attachments %}<p>Attach: {% for a in p.attachments %}<a href="{{ url_for('evidence_download', eid=a.id) }}">{{ a.filename }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <p><a href="{{ url_for('draft_export', draft_id=d.id) }}">Download as text</a></p>
+</section>
+
+<form method="post" enctype="multipart/form-data" class="panel">
+  {{ m.csrf() }}
+  <h2>Record the submission</h2>
+  {% if errors %}<p class="flash flash-error" role="alert">Please fix the problem(s) below.{% if errors.draft %} {{ errors.draft }}{% endif %}</p>{% endif %}
+  {{ m.input('submitted_on', 'Date submitted', values, errors, type='date', required=true) }}
+  {{ m.select('method', 'How', METHODS.items(), values, errors, required=true) }}
+  {{ m.input('confirmation', 'Confirmation or tracking number', values, errors, help='Enter this, upload proof, or both.') }}
+  <div class="field{% if errors.file %} has-error{% endif %}"><label for="file">Confirmation file (screenshot, PDF, receipt)</label><input id="file" name="file" type="file">{{ m.err(errors, 'file') }}</div>
+  <button type="submit">Record submission</button>
+</form>
+{% endblock %}

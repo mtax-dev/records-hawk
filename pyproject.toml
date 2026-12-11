@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "records-hawk"
+version = "0.1.0"
+description = "Local, single-operator public records request tracker (US FOIA, PA RTKL, NJ OPRA)."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Records Hawk contributors" }]
+requires-python = ">=3.11"
+dependencies = ["flask>=3.0,<4", "pypdf>=6.21.4,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+hawk = "records_hawk.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["records_hawk*"]
+
+[tool.setuptools.package-data]
+records_hawk = ["packs/*.json", "templates/*.html", "static/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Agencies{% endblock %}
+{% block content %}
+<h1>Agency routes <a class="button small" href="{{ url_for('agency_form') }}">Add route</a></h1>
+<p class="help">Each route records where a request (and its appeal) goes, copied by you from the agency's official page, with the date you checked. Records Hawk ships no agency contact directory.</p>
+{% if agencies %}
+<table>
+  <thead><tr><th scope="col">Agency</th><th scope="col">Jurisdiction</th><th scope="col">Submit by</th><th scope="col">Verified</th><th scope="col"></th></tr></thead>
+  <tbody>{% for a in agencies %}
+    <tr id="agency-{{ a.id }}"><td data-label="Agency">{{ a.name }}{% if a.synthetic %} <span class="badge">synthetic</span>{% endif %}<br><span class="muted">{{ a.role }}</span></td>
+      <td data-label="Jurisdiction">{{ PACKS[a.jurisdiction].short }}</td>
+      <td data-label="Submit by">{{ SUBMISSION_METHODS[a.submission_method] }}{% if a.form_required %}<br><span class="muted">official form required</span>{% endif %}</td>
+      <td data-label="Verified"><a href="{{ a.source_url }}" target="_blank" rel="noreferrer noopener">{{ a.verified_on }}</a>{% if stale[a.id] %} <span class="warn">re-check</span>{% endif %}</td>
+      <td><a href="{{ url_for('agency_form', agency_id=a.id) }}">Edit</a></td></tr>{% endfor %}</tbody>
+</table>
+{% else %}
+<section class="panel empty"><p>No agency routes yet. Start from an official example on the <a href="{{ url_for('jurisdictions') }}">Jurisdictions</a> page, or <a href="{{ url_for('agency_form') }}">add one from scratch</a>.</p></section>
+{% endif %}
+{% endblock %}

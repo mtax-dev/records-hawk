@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Message{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('inbox') }}">← Inbox</a></p>
+<h1>{{ msg.subject or '(no subject)' }}</h1>
+
+<article class="panel mail-preview">
+  <dl class="kv">
+    <dt>From</dt><dd>{{ msg.from_addr }}</dd>
+    <dt>To</dt><dd>{{ msg.to_addrs }}</dd>
+    <dt>Date header</dt><dd>{{ msg.sent_date }}</dd>
+    <dt>Message-ID</dt><dd><code>{{ msg.message_id or '—' }}</code></dd>
+    {% if msg.in_reply_to %}<dt>In-Reply-To</dt><dd><code>{{ msg.in_reply_to }}</code></dd>{% endif %}
+    <dt>Status</dt><dd>{{ msg.status }} — {{ msg.match_reason }}</dd>
+    {% if msg.auto_reply %}<dt>Note</dt><dd>Automatic reply or bounce. It does not start or change any clock.</dd>{% endif %}
+    {% if msg.parse_error %}<dt>Parsing</dt><dd class="warn">{{ msg.parse_error }} (raw bytes are preserved)</dd>{% endif %}
+    <dt>Raw</dt><dd><a href="{{ url_for('evidence_download', eid=raw.id) }}">Download original .eml</a> · sha256 <code>{{ raw.sha256[:16] }}…</code></dd>
+    <dt>Attachments</dt><dd>{% for a in attachments %}<a href="{{ url_for('evidence_download', eid=a.id) }}">{{ a.filename }}</a> ({{ a.size }} bytes){% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</dd>
+  </dl>
+  <h2>Text (plain, not rendered)</h2>
+  <pre class="body">{{ msg.body_text }}</pre>
+</article>
+
+{% if msg.status == 'review' %}
+<div class="grid">
+  <form method="post" action="{{ url_for('message_link', mid=msg.id) }}" class="panel">
+    {{ m.csrf() }}
+    <h2>Link to a case</h2>
+    <div class="field"><label for="case_id">Case</label>
+      <select id="case_id" name="case_id" required><option value="">Choose…</option>
+        {% for c in cases %}<option value="{{ c.id }}">{{ c.token }} — {{ c.title }} ({{ c.agency_name }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="link-note">Why this case?</label><input id="link-note" name="note"></div>
+    <button type="submit">Link</button>
+  </form>
+  <form method="post" action="{{ url_for('message_ignore', mid=msg.id) }}" class="panel">
+    {{ m.csrf() }}
+    <h2>No action needed</h2>
+    <div class="field"><label for="ignore-note">Reason</label><input id="ignore-note" name="note" required></div>
+    <button type="submit" class="secondary">Mark as not relevant</button>
+  </form>
+</div>
+{% elif case %}
+<section class="panel">
+  <h2>Classify for <a href="{{ url_for('case_detail', case_id=case.id) }}">{{ case.token }}</a></h2>
+  {% if msg.classified %}<p class="muted">Already classified or reviewed.</p>{% endif %}
+  <p>Record what this message means. Records Hawk does not guess from keywords.</p>
+  <ul class="chips">
+    {% for k in ('receipt','acknowledgement','extension','fee_estimate','clarification_requested','determination','records_received','appeal_decision','note') %}
+      <li><a href="{{ url_for('event_form', case_id=case.id, kind=k, message=msg.id) }}">{{ EVENT_KINDS[k].label }}</a></li>
+    {% endfor %}
+  </ul>
+  {% if not msg.classified %}
+  <form method="post" action="{{ url_for('message_reviewed', mid=msg.id) }}" class="inline">{{ m.csrf() }}<button type="submit" class="secondary">Reviewed, nothing to record</button></form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

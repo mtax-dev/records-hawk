@@ -1,0 +1,106 @@
+{
+  "code": "us-pa",
+  "name": "Pennsylvania Right-to-Know Law (RTKL)",
+  "short": "PA RTKL",
+  "version": "2026.12.11",
+  "checked_on": "2026-12-11",
+  "law": {
+    "title": "Right-to-Know Law, Act 3 of 2008, 65 P.S. § 67.101 et seq.",
+    "url": "https://www.openrecords.pa.gov/Documents/RTKL/PA_Right-To-Know_Law.pdf"
+  },
+  "sources": [
+    {
+      "label": "RTKL statute (OOR PDF)",
+      "url": "https://www.openrecords.pa.gov/Documents/RTKL/PA_Right-To-Know_Law.pdf"
+    },
+    {
+      "label": "How to file a RTKL request (OOR)",
+      "url": "https://www.openrecords.pa.gov/RTKL/HowToFile.cfm"
+    },
+    {
+      "label": "OOR forms, including the standard request form",
+      "url": "https://www.openrecords.pa.gov/RTKL/Forms.cfm"
+    },
+    {
+      "label": "How to file an appeal (OOR)",
+      "url": "https://www.openrecords.pa.gov/Appeals/HowToFile.cfm"
+    },
+    {
+      "label": "Example local agency page: City of Bethlehem",
+      "url": "https://www.bethlehem-pa.gov/meet-your-government/right-to-know-law/"
+    },
+    {
+      "label": "Example Commonwealth agency page: Office of Administration",
+      "url": "https://www.pa.gov/agencies/oa/contact-us/right-to-know-law"
+    },
+    {
+      "label": "OOR example of a deadline-date deemed denial (AP 2022-2122 decision)",
+      "url": "https://www.openrecords.pa.gov/Appeals/DocketGetFile.cfm?id=104845"
+    }
+  ],
+  "request_role": "Agency Open Records Officer",
+  "receipt_anchor": "Date the agency's Open Records Officer received the written request (65 P.S. § 67.901). Use the agency's acknowledgment, portal confirmation or delivery proof.",
+  "response": {
+    "days": 5,
+    "unit": "business",
+    "citation": "65 P.S. § 67.901",
+    "label": "Response due: 5 business days after receipt by the Open Records Officer"
+  },
+  "extension": {
+    "citation": "65 P.S. § 67.902",
+    "max_calendar_days": 30,
+    "note": "An agency may extend by written notice for listed reasons, generally up to 30 calendar days. Record the date stated in the notice; Records Hawk warns when it exceeds 30 calendar days but never decides validity."
+  },
+  "no_response": {
+    "note": "If the agency misses its response deadline, check whether the request is deemed denied (65 P.S. § 67.901). The appeal estimate starts from the missed due date after it passes.",
+    "appeal_from_deemed_denial": true
+  },
+  "appeal": {
+    "mode": "business",
+    "days": 15,
+    "citation": "65 P.S. § 67.1101(a)(1)",
+    "start": "mailing date of the agency's response, or the deemed-denial date",
+    "body": "Office of Open Records (Commonwealth and local executive agencies)",
+    "url": "https://www.openrecords.pa.gov/Appeals/HowToFile.cfm",
+    "note": "Judicial and legislative agencies, and some criminal investigative records held by local agencies, use different appeals officers. Confirm the appeal route in the agency's response; set it on the agency route."
+  },
+  "followup_after_days": 7,
+  "form": {
+    "name": "OOR Standard Right-to-Know Request Form",
+    "url": "https://www.openrecords.pa.gov/RTKL/Forms.cfm",
+    "note": "Commonwealth and local agencies must accept the OOR uniform form. Review the agency’s instructions and complete any declarations yourself. For email filing, upload the completed form as evidence and attach it to the draft."
+  },
+  "calendar_note": "Weekends and federal holidays are skipped as an approximation. Pennsylvania state holidays and agency closures that differ from the federal list must be added as closures.",
+  "limitations": [
+    "Clock starts only when you record the Open Records Officer's receipt date.",
+    "Extensions, deemed denials and appeal routes are recorded from evidence; validity is not assessed.",
+    "Appeal routes other than OOR (judicial, legislative, district-attorney appeals officers) are manual.",
+    "Court filings after an OOR final determination are outside this tool."
+  ],
+  "templates": {
+    "request_subject": "Right-to-Know Law request: $title [$token]",
+    "request_body": "To the Open Records Officer, $agency_name:\n\nThis is a request for records under the Pennsylvania Right-to-Know Law, 65 P.S. § 67.101 et seq.\n\nRecords requested:\n$description\n\nDate range: $date_range\nPreferred format: $record_format\n\n$fee_paragraph\n\nIf any record is denied in whole or in part, please cite the legal basis and release the remaining portions.\n\nPlease keep the reference $token in the subject line of any reply.\n\n$requester_block\n",
+    "followup_subject": "Status of Right-to-Know request: $title [$token]",
+    "followup_body": "To the Open Records Officer, $agency_name:\n\nI am following up on my Right-to-Know Law request \"$title\" (reference $token), submitted $filed_on. $receipt_line\n\nPlease confirm the date the request was received and its current status.\n\n$requester_block\n",
+    "appeal_subject": "Right-to-Know Law appeal: $title [$token]",
+    "appeal_body": "To the appeals officer:\n\nI appeal the denial (or deemed denial) dated $notice_on of my Right-to-Know Law request \"$title\" to $agency_name (reference $token).\n\nGrounds for appeal:\n[Address each reason the agency gave for denial and state why the records are public records.]\n\nAttached: the original request and the agency's response, if any.\n\n$requester_block\n"
+  },
+  "example_agencies": [
+    {
+      "name": "Pennsylvania Office of Administration",
+      "role": "Agency Open Records Officer",
+      "official_url": "https://www.pa.gov/agencies/oa/contact-us/right-to-know-law",
+      "submission_method": "email",
+      "appeal_url": "https://www.openrecords.pa.gov/Appeals/HowToFile.cfm",
+      "notes": "Commonwealth agency. Copy the current submission route from the official page."
+    },
+    {
+      "name": "City of Bethlehem",
+      "role": "Agency Open Records Officer",
+      "official_url": "https://www.bethlehem-pa.gov/meet-your-government/right-to-know-law/",
+      "submission_method": "mail",
+      "appeal_url": "https://www.openrecords.pa.gov/Appeals/HowToFile.cfm",
+      "notes": "Local agency. Copy the Open Records Officer's current route and any form requirement from the official page."
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Records Hawk{% endblock %} · Records Hawk</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="{{ url_for('dashboard') }}">Records Hawk</a>
+  <nav aria-label="Main">
+    <ul>
+      {% set ep = request.endpoint or '' %}
+      <li><a href="{{ url_for('dashboard') }}" {% if ep == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a></li>
+      <li><a href="{{ url_for('cases') }}" {% if ep.startswith('case') or ep.startswith('draft') or ep == 'event_form' %}aria-current="page"{% endif %}>Cases</a></li>
+      <li><a href="{{ url_for('inbox') }}" {% if ep.startswith('inbox') or ep.startswith('message') %}aria-current="page"{% endif %}>Inbox{% if review_count %} <span class="badge" aria-label="{{ review_count }} need review">{{ review_count }}</span>{% endif %}</a></li>
+      <li><a href="{{ url_for('agencies') }}" {% if ep.startswith('agenc') %}aria-current="page"{% endif %}>Agencies</a></li>
+      <li><a href="{{ url_for('jurisdictions') }}" {% if ep == 'jurisdictions' %}aria-current="page"{% endif %}>Jurisdictions</a></li>
+      <li><a href="{{ url_for('settings') }}" {% if ep == 'settings' %}aria-current="page"{% endif %}>Settings</a></li>
+    </ul>
+  </nav>
+  <span class="mode mode-{{ mail_mode }}" title="Mail transport">{{ 'LIVE SMTP' if mail_mode == 'live' else 'Sandbox: no mail leaves this computer' }}</span>
+</header>
+<main id="main">
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% if msgs %}
+      <div class="flashes" role="status" aria-live="polite">
+        {% for cat, msg in msgs %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">Local single-operator tool. Deadlines are estimates, not legal advice. Today: {{ today }}.</footer>
+</body>
+</html>

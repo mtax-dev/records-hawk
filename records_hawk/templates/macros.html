@@ -1,0 +1,78 @@
+{% macro err(errors, name) -%}
+  {% if errors and errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro described(errors, name, help) -%}
+  {%- set ids = [] -%}
+  {%- if help %}{% set _ = ids.append(name ~ '-help') %}{% endif -%}
+  {%- if errors and errors.get(name) %}{% set _ = ids.append(name ~ '-error') %}{% endif -%}
+  {%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif -%}
+  {%- if errors and errors.get(name) %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+
+{% macro input(name, label, values, errors, type='text', help='', required=false, attrs='') -%}
+<div class="field{% if errors and errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if required %} <span class="req">(required)</span>{% endif %}</label>
+  {% if help %}<p class="help" id="{{ name }}-help">{{ help }}</p>{% endif %}
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ values.get(name, '') or '' }}" {% if required %}required{% endif %} {{ described(errors, name, help) }} {{ attrs|safe }}>
+  {{ err(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro textarea(name, label, values, errors, help='', required=false, rows=6) -%}
+<div class="field{% if errors and errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if required %} <span class="req">(required)</span>{% endif %}</label>
+  {% if help %}<p class="help" id="{{ name }}-help">{{ help }}</p>{% endif %}
+  <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}" {% if required %}required{% endif %} {{ described(errors, name, help) }}>{{ values.get(name, '') or '' }}</textarea>
+  {{ err(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro select(name, label, options, values, errors, help='', required=false, blank='Choose…') -%}
+<div class="field{% if errors and errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if required %} <span class="req">(required)</span>{% endif %}</label>
+  {% if help %}<p class="help" id="{{ name }}-help">{{ help }}</p>{% endif %}
+  <select id="{{ name }}" name="{{ name }}" {% if required %}required{% endif %} {{ described(errors, name, help) }}>
+    {% if blank %}<option value="">{{ blank }}</option>{% endif %}
+    {% for key, text in options %}<option value="{{ key }}" {% if (values.get(name, '')|string) == (key|string) %}selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  {{ err(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro checkbox(name, label, values, errors, help='') -%}
+<div class="field check{% if errors and errors.get(name) %} has-error{% endif %}">
+  <input id="{{ name }}" name="{{ name }}" type="checkbox" value="1" {% if values.get(name) %}checked{% endif %} {{ described(errors, name, help) }}>
+  <label for="{{ name }}">{{ label }}</label>
+  {% if help %}<p class="help" id="{{ name }}-help">{{ help }}</p>{% endif %}
+  {{ err(errors, name) }}
+</div>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro status(s) -%}<span class="status status-{{ s }}">{{ STATUSES.get(s, s) }}</span>{%- endmacro %}
+
+{% macro deadline_card(d) -%}
+<article class="deadline{% if d.due_on and d.due_on < today.isoformat() %} overdue{% endif %}">
+  <h3>{{ 'Response' if d.kind == 'response' else 'Appeal' }}: {% if d.due_on %}<time datetime="{{ d.due_on }}">{{ d.due_on }}</time>{% else %}no date yet{% endif %}
+    <span class="src">({{ d.source.replace('_', ' ') }})</span></h3>
+  <p class="estimate">{{ d.basis.disclaimer }}</p>
+  <details>
+    <summary>Why this date</summary>
+    <dl class="kv">
+      <dt>Rule</dt><dd>{{ d.basis.rule }}</dd>
+      <dt>Citation</dt><dd>{{ d.basis.citation }}</dd>
+      <dt>Trigger</dt><dd>{{ d.basis.trigger }}</dd>
+      {% if d.basis.start_date %}<dt>Start</dt><dd>{{ d.basis.start_date }}{% if d.basis.days %} + {{ d.basis.days }} {{ d.basis.unit }}{% endif %}</dd>{% endif %}
+      {% if d.basis.reason %}<dt>Reason given</dt><dd>{{ d.basis.reason }}</dd>{% endif %}
+      {% if d.basis.appeal_body %}<dt>Appeal to</dt><dd>{{ d.basis.appeal_body }} — <a href="{{ d.basis.appeal_url }}" rel="noreferrer noopener" target="_blank">official instructions</a></dd>{% endif %}
+      <dt>Skipped days</dt><dd>{% if d.basis.skipped %}{% for s in d.basis.skipped %}{{ s[0] }} ({{ s[1] }}){% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}</dd>
+      <dt>Pack</dt><dd>{{ d.basis.pack }} v{{ d.basis.pack_version }}</dd>
+      <dt>Calendar</dt><dd>{{ d.basis.calendar_note }}</dd>
+    </dl>
+    {% if d.basis.limitations %}<p><strong>Limitations</strong></p><ul>{% for l in d.basis.limitations %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+  </details>
+  {% for w in d.basis.warnings %}<p class="warn">⚠ {{ w }}</p>{% endfor %}
+</article>
+{%- endmacro %}

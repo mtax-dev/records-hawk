@@ -1,0 +1,278 @@
+# Records Hawk
+
+Records Hawk is a local, single-operator tracker for public-records requests under US federal FOIA, the Pennsylvania Right-to-Know Law (RTKL) and the New Jersey Open Public Records Act (OPRA). It helps you draft a specific request, file it by email or record a manual portal or mail handoff, and capture agency receipt. It then tracks deadline estimates with their reasoning, threads agency replies, and prepares follow-ups and appeals. Finally, it exports a verifiable case bundle.
+
+It runs on your computer, binds to `127.0.0.1`, and sends no mail until you configure SMTP and confirm each message.
+
+> Deadlines are estimates, not legal advice. Records Hawk never makes legal determinations from message text, never files anything by itself, and never handles CAPTCHAs, logins, signatures or payments.
+
+## Contents
+
+- [Fast demo](#fast-demo)
+- [Setup](#setup)
+- [Mail configuration](#mail-configuration)
+- [Scheduling the worker](#scheduling-the-worker)
+- [Case lifecycle](#case-lifecycle)
+- [Jurisdiction matrix](#jurisdiction-matrix)
+- [Adding a jurisdiction or agency](#adding-a-jurisdiction-or-agency)
+- [Data locations and backups](#data-locations-and-backups)
+- [Accessibility and use](#accessibility-and-use)
+- [Tests](#tests)
+- [Limits](#limits)
+- [Security model](#security-model)
+- [License and references](#license-and-references)
+
+## Fast demo
+
+```sh
+git clone https://github.com/mtax-dev/records-hawk.git
+cd records-hawk
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e . && hawk demo
+```
+
+Open http://127.0.0.1:5000. The demo uses `./instance-demo` and always runs in sandbox mode. Its agencies are synthetic (`.example` domains). It includes:
+
+- a filed Pennsylvania case with a threaded reply;
+- a New Jersey draft that is blocked until an official form is attached;
+- a denied federal case with an appeal draft;
+- one unmatched message in the Inbox.
+
+Mail it "sends" is written to `instance-demo/outbox/`.
+
+Offline end-to-end check, which runs in a temporary directory with no network:
+
+```sh
+hawk sample
+```
+
+## Setup
+
+You need Python 3.11 or later. The production dependencies are Flask and pypdf (pypdf is used only to prefill the verified PA OOR form).
+
+```sh
+pip install -e .            # or: pip install -e ".[test]"
+hawk serve                  # http://127.0.0.1:5000, data in ./instance
+```
+
+On first run the dashboard shows an empty state. From there you can load the synthetic demo, or start from scratch:
+
+1. **Jurisdictions:** read the rules and limits for each pack.
+2. **Agencies → Add route:** copy the route from the agency's official page and record the source URL and date checked. You can also start from an official example link on the Jurisdictions page.
+3. **New case:** fill in the agency, a specific description, the date range, format and fee cap, and requester details.
+4. **Draft → Preview:** the preview is exactly what will be sent. File by email, or use the manual handoff.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RH_DATA_DIR` | `./instance` | Database, evidence, outbox and secret key |
+| `RH_HOST` / `RH_PORT` | `127.0.0.1` / `5000` | Bind address. Non-loopback hosts are refused. |
+| `RH_ALLOW_REMOTE` | unset | Set to `1` only behind your own authenticated TLS proxy |
+| `RH_MAX_ATTACHMENT_MB` | `25` | Per-file limit for uploads and inbound attachments |
+
+## Mail configuration
+
+All mail settings come from environment variables. Passwords are never stored in the database or shown in the UI.
+
+**Sandbox is the default.** In sandbox mode, filing writes the exact `.eml` to `<data>/outbox/` and reports "SANDBOX: nothing was delivered". Live sending needs `RH_MAIL_MODE=live` and every SMTP field.
+
+```sh
+export RH_MAIL_MODE=live
+export RH_SMTP_HOST=smtp.yourprovider.example
+export RH_SMTP_PORT=465               # 465 = implicit TLS; 587 with RH_SMTP_SECURITY=starttls
+export RH_SMTP_SECURITY=ssl           # ssl | starttls (plaintext is not supported)
+export RH_SMTP_USER=you@yourprovider.example
+export RH_SMTP_PASSWORD='app-password'
+export RH_MAIL_FROM=you@yourprovider.example
+
+export RH_IMAP_HOST=imap.yourprovider.example
+export RH_IMAP_PORT=993               # IMAP over TLS only
+export RH_IMAP_USER=you@yourprovider.example
+export RH_IMAP_PASSWORD='app-password'
+export RH_IMAP_MAILBOX=INBOX
+export RH_KNOWN_RECIPIENTS=you@yourprovider.example   # mail to other addresses goes to review
+export RH_PLUS_ADDRESSING=1           # optional: Reply-To you+rh-abc123@… carries the case token
+```
+
+### Sending
+
+- **One explicit action per message.** You must preview the draft, tick a confirmation box and press Send. The preview's fingerprint must still match, so any edit after preview blocks the send.
+- **The message is fixed before sending.** The Message-ID, Date and raw bytes are fixed and stored as evidence before any connection opens. Retries send exactly those bytes.
+- **Each draft can be filed only once.** A unique database index enforces this, and an atomic `prepared/failed → sending` claim stops concurrent sends.
+- **Outcomes:**
+  - `failed`: the message was rejected or could not reach the submission stage. A retry uses the original message and the same transport type.
+  - `ambiguous`: there was a timeout or disconnect after DATA began, or a send was interrupted (the worker flags `sending` older than 15 minutes). Retry is blocked. Choose "It was delivered" or "It was not delivered" with a note, or type `RESEND` to send the same Message-ID again.
+- **Live mail mode blocks synthetic demo agencies.**
+
+### Receiving
+
+- **Import:** use the Inbox's `.eml` import, `hawk import-eml`, or IMAP sync (read-only `SELECT` and `BODY.PEEK[]`, tracked by UIDVALIDITY and last UID).
+- **Matching:** a message attaches to a case only when one of these identifies exactly one case:
+  - `In-Reply-To` or `References` matches a Message-ID that Records Hawk sent or already linked;
+  - an `RH-XXXXXX` token appears in the subject;
+  - a `+rh-xxxxxx` plus-address appears in the recipients.
+
+  Anything that points to several cases, points to none, or was sent to an unconfigured mailbox goes to **Needs linking**.
+- **Duplicates:** messages are deduplicated by raw SHA-256 and by Message-ID. Copies of your own sent messages are recognised and skipped.
+- **Storage:** the raw message is always stored, even when parsing fails. Attachments are stored separately with safe filenames and SHA-256 hashes, within the size limit. HTML is converted to plain text and never rendered. Links are never fetched. Auto-replies and bounces are flagged and never start a clock.
+- **Classification:** a matched message changes nothing until you classify it as an event, such as receipt, extension, fee, determination or records.
+
+## Scheduling the worker
+
+`hawk worker` does the following:
+
+- flags interrupted sends as ambiguous;
+- syncs IMAP, if configured;
+- queues reminders;
+- prints a short summary of the queue and upcoming deadlines.
+
+It never sends mail. Example cron entry, every 30 minutes:
+
+```cron
+*/30 * * * * cd /path/to/records-hawk && RH_DATA_DIR=/path/to/instance .venv/bin/hawk worker --json >> worker.log 2>&1
+```
+
+The worker queues three kinds of reminder:
+
+- "due soon" (within 3 business days);
+- "overdue";
+- "no receipt recorded N days after filing", where N is set per pack.
+
+Each reminder has a unique key, so re-runs never duplicate it, and it resolves itself when the deadline is superseded or the case closes. Other commands: `hawk due --json`, `hawk export CASE_ID --out case.zip`, `hawk verify` (checks every stored hash) and `hawk verify-bundle case.zip`.
+
+## Case lifecycle
+
+| Step | What you do | What Records Hawk records |
+|---|---|---|
+| Draft | Write a specific description, date range, format, fee cap or waiver, and requester details | Request draft from the pack template; you can export it as text or save a copy as evidence |
+| Official form | Complete the agency's form, including any required declaration or signature. Upload it as "Completed official form" and attach it to the draft. For PA, upload the blank OOR standard PDF on the draft page to prefill a verified copy from the case. Review it, complete the remaining fields and include the request letter if referenced. | Form evidence with its hash. A route marked "form required" blocks email filing until the form is attached. |
+| File | Send by email, or take the handoff checklist for a portal, mail or in-person submission | Raw `.eml` or the exact submitted text, the confirmation number or file, and the filing state |
+| Receipt | Record the date the designated office received the request, and how you know it | **The response clock starts here and nowhere else.** The deadline card shows the rule, citation, trigger, skipped days, pack version and limitations. |
+| Agency events | Acknowledgment, extension or changed due date (evidence required), fee estimate (compared with your cap), clarification, determination, records received | Status changes. A superseded estimate is kept in history. |
+| No response | Record the date you checked for a response after the due date | PA and NJ appeal estimates start from the missed response due date. A later NJ response does not restart the GRC clock. Federal non-response adds no computed appeal deadline. |
+| Follow-up / reply | Create a draft, preview it, send it or hand it off | Threaded with `In-Reply-To`/`References` |
+| Appeal | Prepare your grounds and gather evidence. Use email where supported or the handoff checklist. For NJ GRC complaints, complete the official PDF yourself and follow the GRC's instructions for supporting documentation. | PA estimates 15 business days. NJ estimates 45 calendar days, rolled to the next business day. Federal tracks the date in the letter and flags an interval under 90 days. |
+| Close | Choose a reason. You must confirm if deadlines are still open. | Bundle ZIP: `manifest.json` (with the SHA-256 of every file), timeline, deadlines, filings, correspondence and original evidence |
+
+Statuses: draft, filed, awaiting response, extended, clarification, fee pending, granted, partial, denied, no response, records received, appeal filed, appeal decided, closed.
+
+## Jurisdiction matrix
+
+Packs were checked on 2026-12-11 (pack version `2026.12.11`). Each pack lists its official sources in `records_hawk/packs/*.json` and on the Jurisdictions page.
+
+| | Federal FOIA | PA RTKL | NJ OPRA |
+|---|---|---|---|
+| Send to | Component FOIA office | Agency Open Records Officer | Agency custodian of records |
+| Clock anchor | Receipt by the designated component | Receipt by the Open Records Officer | Receipt of a complete request by the custodian |
+| Response estimate | 20 working days, 5 U.S.C. § 552(a)(6)(A)(i) | 5 business days, 65 P.S. § 67.901 | 7 business days, N.J.S.A. 47:1A-5(i) |
+| Extensions | Agency notice only; never automatic | Agency notice; warns past 30 calendar days (§ 67.902) | Custodian notice only (14-day path, storage); never automatic |
+| No response | Exhaustion note; no computed deadline | Deemed denial → appeal estimate | Deemed denial → GRC estimate |
+| Appeal | Date stated in the determination letter | 15 business days to OOR (executive agencies) | 45 calendar days to the GRC, rolled to the next business day |
+| Form | No universal form; agency intake | OOR standard form (agencies must accept it); optional prefill of the verified PDF | Agency-adopted official form |
+| Official examples (links only) | EPA, DOJ OIP | PA Office of Administration, City of Bethlehem | NJ Department of Environmental Protection, City of Wildwood |
+
+**Calendar.** Weekends and the federal holidays on the OPM list are skipped, including observed shifts (for example, 1 January 2028 is observed on 31 December 2027). State holidays, Inauguration Day and agency closures are **not** built in. Add them under Settings → Closures. A closure affects new estimates only. Existing estimates stay as they were calculated.
+
+For portal and mail filings, bring the saved draft into line with the text you actually submitted before recording the handoff. Keep the receipt and any signed forms with the case. A sent message or portal confirmation may precede the designated office's receipt.
+
+**Manual by design:**
+
+- federal misrouting allowances, tolling and unusual circumstances;
+- PA judicial, legislative and district-attorney appeal routes;
+- NJ Superior Court actions;
+- commercial-purpose and Daniel's Law questions;
+- fee waivers;
+- any eligibility or certification statement on an official form.
+
+## Adding a jurisdiction or agency
+
+**Agency route.** Use Agencies → Add route. Enter the request method:
+
+- an email address, only if the official page says requests may be emailed to it;
+- a portal URL;
+- a postal address.
+
+Also enter the official form link, whether the form is required, the appeal route and notes, the official source URL, and the date you checked it, then tick the attestation. A route that was verified more than a year ago shows a re-check warning. Records Hawk ships no contact directory, and pack examples are official links only.
+
+**Jurisdiction pack.** Copy `records_hawk/packs/us-pa.json` to a new file and edit it:
+
+- `code` and `version`;
+- `sources`, using official URLs;
+- `receipt_anchor`;
+- `response` (business days and citation);
+- `extension`;
+- `no_response` (`appeal_from_deemed_denial`);
+- `appeal`: `mode` is `stated`, `business` or `calendar_roll`, with `days`, `citation`, `body` and `url`;
+- `followup_after_days`;
+- `form`;
+- `calendar_note`;
+- `limitations`;
+- `templates` (`$title`, `$token`, `$agency_name`, `$description`, `$date_range`, `$record_format`, `$fee_paragraph`, `$requester_block`, `$filed_on`, `$receipt_line`, `$notice_on`);
+- `example_agencies`, as official links only.
+
+`validate_pack` runs at load. Add golden date cases to `tests/test_rules.py`. Bump `version` whenever the rules change: each case keeps the pack version it was created with, and each estimate stores the version it used.
+
+## Data locations and backups
+
+```
+<RH_DATA_DIR>/
+  records-hawk.sqlite3   metadata, timeline, deadlines, filings (SQLite WAL)
+  evidence/sha256/ab/…   content-addressed, read-only files (raw mail, attachments, uploads)
+  outbox/                sandbox .eml output
+  secret_key             session/CSRF key (0600)
+```
+
+To back up, stop the server and copy the whole data directory, or use `sqlite3 records-hawk.sqlite3 ".backup backup.sqlite3"` and copy `evidence/`. `hawk verify` checks every evidence file against its recorded hash. Per-case bundles from Export are self-verifying (`hawk verify-bundle`).
+
+The data directory contains personal information and agency records. Keep it on an encrypted disk. Never commit it: `.gitignore` excludes `instance*/`.
+
+## Accessibility and use
+
+The UI is server-rendered HTML with no JavaScript. It has:
+
+- semantic landmarks, a skip link, and visible focus outlines;
+- labelled fields, with errors linked by `aria-describedby` and `aria-invalid`;
+- status messages in an `aria-live` region;
+- high-contrast colours, and tables that stack on small screens.
+
+Every action reports success or a visible error. The dashboard shows "Needs attention" (problem sends, unlinked mail, reminders), deadlines due in the next 14 days, and each open case's next action. Inbox shows unmatched mail and matched mail that has not been classified yet.
+
+## Tests
+
+```sh
+pip install -e ".[test]"
+python -m pytest -q
+hawk sample
+```
+
+The tests are deterministic. They use fixed dates, synthetic `.example` addresses, an in-memory mail transport, fake SMTP and IMAP clients, and an autouse guard that fails any non-loopback socket connection. They cover:
+
+- golden deadline tables (holidays, closures, PA appeal, NJ closed last day, federal stated appeal date);
+- preview-hash binding and the one-filing-per-draft rule;
+- definite versus ambiguous SMTP outcomes, concurrent claims and interrupted sends;
+- required forms and portal handoffs;
+- thread and token matching, the review queue, wrong-mailbox mail, duplicate and own-outbound mail, HTML stripping, auto-replies, malformed and oversize mail, and IMAP UID and UIDVALIDITY idempotency;
+- CSRF, the loopback and Host-header guard, and a full HTTP workflow from agency setup to a closed, verified bundle;
+- rendering of every demo page;
+- bundle tamper detection.
+
+The optional GitHub Actions workflow is `.github/workflows/test.yml`.
+
+## Limits
+
+- **One operator.** There are no user accounts. Access control is local loopback plus CSRF. Do not expose the app to a network.
+- **No filing automation for portals.** Records Hawk produces a handoff checklist, and you capture the real confirmation.
+- **Estimates only.** It does not apply tolling, misrouting, unusual circumstances or extensions without an agency notice you record. Calendars do not include state holidays unless you add them.
+- **Plain-text email only.** Outbound mail is UTF-8 quoted-printable text. Inbound HTML is shown as text.
+- **Fixed size limits.** Attachments over the limit are not extracted, but they stay inside the stored raw `.eml`.
+- **IMAP reads one mailbox per worker run** (`RH_IMAP_MAILBOX`). The worker never moves or flags messages.
+
+## Security model
+
+- Binds to loopback. The server rejects non-loopback clients and Host headers (DNS rebinding), and every POST requires a session CSRF token.
+- Security headers: CSP `default-src 'none'`, no frames, `nosniff`, `no-referrer`, `no-store`.
+- Evidence is always served as an attachment download with `application/octet-stream`.
+- Secrets stay in environment variables only. Logs and the CLI print IDs and states, never message bodies.
+
+## License and references
+
+MIT. Copyright (c) 2026 Records Hawk contributors. See [LICENSE](LICENSE). [docs/references.md](docs/references.md) lists the public projects that informed the design, which practical ideas were used, and the official legal sources.

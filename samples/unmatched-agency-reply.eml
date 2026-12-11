@@ -1,0 +1,12 @@
+From: Records Desk <records@sample-agency.example>
+To: Jordan Example <jordan@requester.example>
+Subject: Your public records request
+Date: Tue, 01 Dec 2026 15:00:00 +0000
+Message-ID: <sample-unmatched-0001@sample-agency.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+SYNTHETIC SAMPLE. This message has no thread headers and no case token,
+so Records Hawk places it in the Inbox review queue for manual linking.
+
+Please contact our office about your request.

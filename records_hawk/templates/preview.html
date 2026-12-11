@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Preview{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('case_detail', case_id=p.case.id) }}">← {{ p.case.token }} {{ p.case.title }}</a></p>
+<h1>{{ DRAFT_KINDS[p.draft.kind] }} preview</h1>
+<p class="help">This is exactly what will be sent or submitted. Any edit changes the fingerprint and requires a new review.</p>
+
+<article class="panel mail-preview" aria-label="Message preview">
+  <dl class="kv">
+    <dt>From</dt><dd>{{ p['from'] }}</dd>
+    {% if p.reply_to %}<dt>Reply-To</dt><dd>{{ p.reply_to }}</dd>{% endif %}
+    <dt>To</dt><dd>{{ p.to or '— (no email: manual handoff)' }}</dd>
+    <dt>Subject</dt><dd>{{ p.subject }}</dd>
+    <dt>Attachments</dt><dd>{% for a in p.attachments %}{{ a.filename }} ({{ a.content_type }}, {{ a.size }} bytes, sha256 {{ a.sha256[:12] }}…)<br>{% else %}none{% endfor %}</dd>
+    <dt>Fingerprint</dt><dd><code>{{ p.hash[:16] }}</code></dd>
+  </dl>
+  <pre class="body">{{ p.body }}</pre>
+</article>
+
+{% for w in p.warnings %}<p class="warn">⚠ {{ w }}</p>{% endfor %}
+
+{% if filing %}
+  <p class="panel">Already filed: {{ filing.method }} — state <strong>{{ filing.state }}</strong>. <a href="{{ url_for('case_detail', case_id=p.case.id) }}#filings">See filing</a></p>
+{% else %}
+<div class="grid">
+  <section class="panel" aria-labelledby="h-email">
+    <h2 id="h-email">File by email</h2>
+    {% if p.blockers %}
+      <p>Email filing is not available:</p>
+      <ul>{% for b in p.blockers %}<li class="error-text">{{ b }}</li>{% endfor %}</ul>
+    {% else %}
+      <p>Transport: <strong>{{ p.transport }}</strong></p>
+      <form method="post" action="{{ url_for('draft_send', draft_id=p.draft.id) }}">
+        {{ m.csrf() }}
+        <input type="hidden" name="preview_hash" value="{{ p.hash }}">
+        <div class="field check"><input id="confirm" type="checkbox" name="confirm" value="1" required><label for="confirm">I reviewed this exact message and want to send it to {{ p.to }}.</label></div>
+        <button type="submit">Send this message</button>
+      </form>
+    {% endif %}
+  </section>
+  <section class="panel" aria-labelledby="h-manual">
+    <h2 id="h-manual">File manually</h2>
+    <p>For portals, postal mail, in-person delivery, or email you send yourself. You complete identity checks, CAPTCHAs, signatures and payments; Records Hawk records the text and your confirmation.</p>
+    <p><a class="button secondary" href="{{ url_for('draft_handoff', draft_id=p.draft.id) }}">Open handoff checklist</a></p>
+  </section>
+</div>
+{% endif %}
+<p>
+  {% if p.draft.status == 'editing' %}<a href="{{ url_for('draft_edit', draft_id=p.draft.id) }}">Edit draft</a> · {% endif %}
+  <a href="{{ url_for('draft_export', draft_id=p.draft.id) }}">Export as text</a>
+</p>
+<form method="post" action="{{ url_for('draft_copy', draft_id=p.draft.id) }}" class="inline">{{ m.csrf() }}<button type="submit" class="secondary">Save a copy as evidence</button></form>
+{% endblock %}

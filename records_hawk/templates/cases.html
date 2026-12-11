@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Cases{% endblock %}
+{% block content %}
+<h1>Cases <a class="button small" href="{{ url_for('case_new') }}">New case</a></h1>
+{% if rows %}
+<table class="cases">
+  <thead><tr><th scope="col">Case</th><th scope="col">Agency</th><th scope="col">Status</th><th scope="col">Deadlines</th><th scope="col">Next action</th></tr></thead>
+  <tbody>
+  {% for c, a, dls in rows %}
+    <tr>
+      <td data-label="Case"><a href="{{ url_for('case_detail', case_id=c.id) }}">{{ c.token }}</a><br>{{ c.title }}</td>
+      <td data-label="Agency">{{ c.agency_name }}<br><span class="muted">{{ PACKS[c.jurisdiction].short }}</span></td>
+      <td data-label="Status">{{ m.status(c.status) }}</td>
+      <td data-label="Deadlines">{% for d in dls %}{{ d.kind }}: {{ d.due_on or 'enter from letter' }}<br>{% else %}<span class="muted">Clock not started</span>{% endfor %}</td>
+      <td data-label="Next action" class="{{ 'urgent' if a.urgent else '' }}">{{ a.text }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="panel empty"><p>No cases yet. <a href="{{ url_for('case_new') }}">Start a case</a> or load the demo from the <a href="{{ url_for('dashboard') }}">dashboard</a>.</p></section>
+{% endif %}
+{% endblock %}

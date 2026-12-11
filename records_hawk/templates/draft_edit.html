@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}{{ DRAFT_KINDS[d.kind] }} draft{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('case_detail', case_id=case.id) }}">← {{ case.token }} {{ case.title }}</a></p>
+<h1>{{ DRAFT_KINDS[d.kind] }} draft #{{ d.id }}</h1>
+{% if d.status != 'editing' %}
+  <p class="warn">This draft was filed and is locked. <a href="{{ url_for('draft_preview', draft_id=d.id) }}">View exactly what was filed.</a></p>
+{% else %}
+{% if errors %}<p class="flash flash-error" role="alert">Please fix the {{ errors|length }} problem(s) below.</p>{% endif %}
+<form method="post" class="panel">
+  {{ m.csrf() }}
+  {{ m.input('to_addr', 'To (email)', values, errors, type='email', help='Prefilled from the agency route. Leave blank if you will file by portal or mail.') }}
+  {{ m.input('subject', 'Subject', values, errors, required=true, help='Keep ' ~ case.token ~ ' so replies thread to this case.') }}
+  {{ m.textarea('body', 'Body (plain text)', values, errors, required=true, rows=22) }}
+  <fieldset>
+    <legend>Attachments</legend>
+    {% if evidence %}
+      {% for e in evidence %}
+        <div class="field check"><input type="checkbox" id="att-{{ e.id }}" name="attachment_ids" value="{{ e.id }}" {% if e.id in values.attachment_ids or (e.id|string) in values.attachment_ids %}checked{% endif %}>
+          <label for="att-{{ e.id }}">#{{ e.id }} {{ e.filename }} — {{ EVIDENCE_KINDS.get(e.kind, e.kind) }} ({{ (e.size / 1024)|round(1) }} KB)</label></div>
+      {% endfor %}
+    {% else %}<p class="muted">No evidence on this case yet.</p>{% endif %}
+    {{ m.err(errors, 'attachment_ids') }}
+    <p class="help">To attach the official form: download it, complete and sign it yourself, upload it on the <a href="{{ url_for('case_detail', case_id=case.id) }}#evidence">case page</a> as "Completed official form", then tick it here.</p>
+  </fieldset>
+  <button type="submit">Save and preview</button>
+</form>
+
+{% if d.kind == 'request' %}
+<section class="panel" aria-labelledby="h-form">
+  <h2 id="h-form">Official form</h2>
+  <p>{{ pack.form.note }}</p>
+  <p><a href="{{ agency.form_url or pack.form.url }}" target="_blank" rel="noreferrer noopener">Open the official form page</a>{% if agency.form_required %} — <strong>this agency route requires its form</strong>{% endif %}.</p>
+  {% if case.jurisdiction == 'us-pa' %}
+  <form method="post" action="{{ url_for('draft_prefill_pa', draft_id=d.id) }}" enctype="multipart/form-data" id="pa-form">
+    {{ m.csrf() }}
+    <p class="help">Download the blank <a href="{{ pa_standard_form }}" target="_blank" rel="noreferrer noopener">OOR standard request form (PDF)</a> and upload it here to prefill it from this case. Check it against your draft, complete the remaining fields and declarations, then attach the finished copy. Include the request letter if the description refers to it.</p>
+    <div class="field"><label for="blank_form">Blank OOR standard form PDF</label><input id="blank_form" name="blank_form" type="file" accept="application/pdf" required></div>
+    <button type="submit" class="secondary">Download pre-filled copy for review</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

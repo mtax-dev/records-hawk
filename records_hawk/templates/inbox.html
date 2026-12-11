@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+<h1>Inbox</h1>
+<p class="help">Messages attach to a case only by exact thread headers or a case token. Everything else waits here for you. Replies are shown as plain text; links are never opened and nothing in a reply is acted on automatically.</p>
+
+<div class="grid">
+<section class="panel" aria-labelledby="h-import">
+  <h2 id="h-import">Import mail</h2>
+  <form method="post" action="{{ url_for('inbox_import') }}" enctype="multipart/form-data">
+    {{ m.csrf() }}
+    <div class="field"><label for="file">.eml files saved from your mail program</label><input id="file" name="file" type="file" accept=".eml,message/rfc822" multiple required></div>
+    <button type="submit">Import</button>
+  </form>
+  <form method="post" action="{{ url_for('inbox_sync') }}" class="inline">
+    {{ m.csrf() }}
+    <button type="submit" class="secondary" {% if not imap %}disabled aria-describedby="imap-help"{% endif %}>Sync IMAP now</button>
+    {% if not imap %}<span class="help" id="imap-help">IMAP is not configured (see Settings). The scheduled <code>hawk worker</code> also syncs.</span>{% endif %}
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="h-review">
+  <h2 id="h-review">Needs linking ({{ review|length }})</h2>
+  {% if review %}
+  <ul class="list">{% for msg in review %}
+    <li class="urgent"><a href="{{ url_for('message_detail', mid=msg.id) }}">{{ msg.subject or '(no subject)' }}</a><br>
+      <span class="muted">from {{ msg.from_addr }} · {{ msg.match_reason }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">Nothing waiting for review.</p>{% endif %}
+</section>
+</div>
+
+<section class="panel" aria-labelledby="h-class">
+  <h2 id="h-class">Matched, not yet classified ({{ unclassified|length }})</h2>
+  {% if unclassified %}
+  <ul class="list">{% for msg in unclassified %}
+    <li><a href="{{ url_for('message_detail', mid=msg.id) }}">{{ msg.subject or '(no subject)' }}</a> → {{ msg.token }}
+      {% if msg.auto_reply %}<span class="badge">auto-reply</span>{% endif %}<br><span class="muted">{{ msg.match_reason }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">All matched mail is classified.</p>{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="h-recent">
+  <h2 id="h-recent">Recent</h2>
+  {% if recent %}
+  <table>
+    <thead><tr><th scope="col">Subject</th><th scope="col">From</th><th scope="col">Case</th><th scope="col">Status</th></tr></thead>
+    <tbody>{% for msg in recent %}
+      <tr><td data-label="Subject"><a href="{{ url_for('message_detail', mid=msg.id) }}">{{ msg.subject or '(no subject)' }}</a></td><td data-label="From">{{ msg.from_addr }}</td>
+        <td data-label="Case">{{ msg.token or '—' }}</td><td data-label="Status">{{ msg.status }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">No mail imported yet.</p>{% endif %}
+</section>
+{% endblock %}

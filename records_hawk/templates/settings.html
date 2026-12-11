@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<section class="panel" aria-labelledby="h-mail">
+  <h2 id="h-mail">Mail (read-only; set via environment)</h2>
+  <dl class="kv">{% for k, v in summary.items() %}<dt>{{ k.replace('_', ' ') }}</dt><dd>{{ v|join(', ') if v is iterable and v is not string else v }}</dd>{% endfor %}</dl>
+  <p class="help">Passwords are never shown or stored in the database. Live sending requires <code>RH_MAIL_MODE=live</code> plus all SMTP settings; otherwise mail is written to the local outbox only. See README "Mail configuration".</p>
+</section>
+
+<section class="panel" aria-labelledby="h-cl">
+  <h2 id="h-cl">Closures</h2>
+  <p class="help">Weekends and federal holidays are built in. Add state holidays and agency closures here. New estimates skip them; existing estimates are kept as calculated (record a changed due date if needed).</p>
+  {% if closures %}
+  <table><thead><tr><th scope="col">Date</th><th scope="col">Applies to</th><th scope="col">Note</th><th scope="col"></th></tr></thead>
+    <tbody>{% for c in closures %}<tr><td>{{ c.day }}</td><td>{{ 'All' if c.jurisdiction == '*' else PACKS[c.jurisdiction].short }}</td><td>{{ c.note }}</td>
+      <td><form method="post" action="{{ url_for('closure_delete', cid=c.id) }}" class="inline">{{ m.csrf() }}<button type="submit" class="link">Remove</button></form></td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No closures configured.</p>{% endif %}
+  <form method="post" action="{{ url_for('closure_add') }}">
+    {{ m.csrf() }}
+    <div class="row">
+      <div class="field"><label for="day">Date</label><input id="day" name="day" type="date" required></div>
+      <div class="field"><label for="cl-jur">Applies to</label><select id="cl-jur" name="jurisdiction"><option value="*">All jurisdictions</option>{% for code, p in PACKS.items() %}<option value="{{ code }}">{{ p.short }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="cl-note">Note</label><input id="cl-note" name="note" required placeholder="State holiday: …"></div>
+    </div>
+    <button type="submit" class="secondary">Add closure</button>
+  </form>
+</section>
+{% endblock %}

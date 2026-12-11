@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}{{ spec.label }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('case_detail', case_id=case.id) }}">← {{ case.token }} {{ case.title }}</a></p>
+<h1>{{ spec.label }}</h1>
+{% if spec.help %}<p class="help">{{ spec.help }}</p>{% endif %}
+{% if errors %}<p class="flash flash-error" role="alert">Please fix the {{ errors|length }} problem(s) below.{% if errors.kind %} {{ errors.kind }}{% endif %}</p>{% endif %}
+
+{% if message %}
+<aside class="panel">
+  <h2>Classifying message #{{ message.id }}</h2>
+  <p><strong>{{ message.subject }}</strong> from {{ message.from_addr }}. Its raw .eml is used as evidence unless you choose another item.</p>
+</aside>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="panel">
+  {{ m.csrf() }}
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if message %}<input type="hidden" name="message" value="{{ message.id }}">{% endif %}
+
+  {% set date_label = {'receipt': 'Date the agency received the request', 'determination': 'Date of the notice (PA: mailing date)',
+      'no_response': 'Deemed-denial date', 'extension': 'Date of the agency notice'}.get(kind, 'Date') %}
+  {{ m.input('event_date', date_label, values, errors, type='date', required=true) }}
+
+  {% if kind == 'receipt' %}
+    <p class="help">{{ pack.receipt_anchor }}</p>
+    {{ m.select('receipt_basis', 'How do you know this date?', RECEIPT_BASES.items(), values, errors, required=true) }}
+  {% elif kind == 'acknowledgement' %}
+    {{ m.input('tracking_number', 'Agency tracking number', values, errors) }}
+  {% elif kind in ('extension', 'manual_due_date') %}
+    {% if kind == 'manual_due_date' %}
+      {{ m.select('deadline_kind', 'Which deadline', [('response','Response'),('appeal','Appeal')], values, errors, required=true) }}
+    {% else %}
+      <p class="help">{{ pack.extension.note }} ({{ pack.extension.citation }})</p>
+    {% endif %}
+    {% if response and response.due_on %}<p>Current response estimate: <strong>{{ response.due_on }}</strong></p>{% endif %}
+    {{ m.input('new_due_date', 'New due date', values, errors, type='date', required=true) }}
+  {% elif kind == 'fee_estimate' %}
+    {{ m.input('amount', 'Estimated fee (USD)', values, errors, required=true, help='Your fee cap for this case: ' ~ (('$' ~ case.fee_cap) if case.fee_cap else 'none set'), attrs='inputmode="decimal"') }}
+  {% elif kind == 'fee_response' %}
+    {{ m.select('decision', 'Your decision', [('accept','Accept the estimate'),('narrow','Narrow the request'),('waiver','Seek a waiver or reduction'),('decline','Decline / withdraw')], values, errors, required=true) }}
+  {% elif kind == 'determination' %}
+    {{ m.select('outcome', 'Outcome', [('granted','Granted in full'),('partial','Granted in part / partially denied'),('denied','Denied')], values, errors, required=true) }}
+    {% if pack.appeal.mode == 'stated' %}
+      {{ m.input('stated_appeal_date', 'Appeal deadline stated in the letter', values, errors, type='date', help=pack.appeal.note) }}
+    {% else %}
+      <p class="help">Appeal estimate: {{ pack.appeal.days }} {{ 'business' if pack.appeal.mode == 'business' else 'calendar' }} days from the {{ pack.appeal.start }} ({{ pack.appeal.citation }}). {{ pack.appeal.note }}</p>
+    {% endif %}
+  {% elif kind == 'no_response' %}
+    <p class="help">{{ pack.no_response.note }}</p>
+    {% if response and response.due_on %}<p>Response estimate was due <strong>{{ response.due_on }}</strong>.</p>{% endif %}
+  {% endif %}
+
+  {{ m.textarea('summary', 'Summary' ~ (' / reason' if kind == 'manual_due_date' else ''), values, errors, rows=3, required=spec.get('summary_required', false)) }}
+
+  <fieldset>
+    <legend>Evidence{% if spec.get('evidence_required') %} (required){% endif %}</legend>
+    <div class="field{% if errors.evidence_id %} has-error{% endif %}">
+      <label for="evidence_id">Existing evidence</label>
+      <select id="evidence_id" name="evidence_id" {% if errors.evidence_id %}aria-invalid="true" aria-describedby="evidence_id-error"{% endif %}>
+        <option value="">None / upload below</option>
+        {% for e in evidence %}<option value="{{ e.id }}" {% if values.get('evidence_id') == e.id|string %}selected{% endif %}>#{{ e.id }} {{ e.filename }} ({{ EVIDENCE_KINDS.get(e.kind, e.kind) }})</option>{% endfor %}
+      </select>
+      {{ m.err(errors, 'evidence_id') }}
+    </div>
+    <div class="row">
+      <div class="field"><label for="file">Or upload a file</label><input id="file" name="file" type="file"></div>
+      <div class="field"><label for="upload_kind">Upload type</label>
+        <select id="upload_kind" name="upload_kind">{% for k in ('agency_letter','records','confirmation','other') %}<option value="{{ k }}" {% if kind == 'records_received' and k == 'records' %}selected{% endif %}>{{ EVIDENCE_KINDS[k] }}</option>{% endfor %}</select></div>
+    </div>
+    {{ m.err(errors, 'file') }}
+  </fieldset>
+  <button type="submit">Record</button>
+</form>
+{% endblock %}

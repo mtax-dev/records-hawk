@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}New case{% endblock %}
+{% block content %}
+<h1>New case</h1>
+{% if errors %}<p class="flash flash-error" role="alert">Please fix the {{ errors|length }} problem(s) below.</p>{% endif %}
+
+<form method="get" action="{{ url_for('case_new') }}" class="panel">
+  <h2>1. Jurisdiction</h2>
+  <div class="field">
+    <label for="jurisdiction-pick">Which law applies?</label>
+    <select id="jurisdiction-pick" name="jurisdiction">
+      <option value="">Choose…</option>
+      {% for code, p in PACKS.items() %}<option value="{{ code }}" {% if values.get('jurisdiction') == code %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="secondary">Continue</button>
+</form>
+
+{% if pack %}
+<form method="post" action="{{ url_for('case_new') }}" class="panel">
+  {{ m.csrf() }}
+  <input type="hidden" name="jurisdiction" value="{{ pack.code }}">
+  <h2>2. Agency route <span class="muted">({{ pack.request_role }})</span></h2>
+  {% if agencies %}
+    {{ m.select('agency_id', 'Send to', agency_options, values, errors, required=true) }}
+  {% else %}
+    <p class="warn">No {{ pack.short }} agency routes yet.</p>
+  {% endif %}
+  <p><a href="{{ url_for('agency_form', jurisdiction=pack.code, next=url_for('case_new', jurisdiction=pack.code)) }}">Add an agency route</a> (copy it from the agency's official page).</p>
+  {{ m.err(errors, 'agency_id') if not agencies }}
+
+  <h2>3. What you want</h2>
+  {{ m.input('title', 'Short case title', values, errors, required=true, help='For your own tracking; it also appears in the subject line.') }}
+  {{ m.textarea('description', 'Records requested', values, errors, required=true, help='Be specific: record types, subjects, offices or people, and keywords. Narrow requests get faster answers.') }}
+  <div class="row">
+    {{ m.input('date_from', 'From date', values, errors, type='date') }}
+    {{ m.input('date_to', 'To date', values, errors, type='date') }}
+  </div>
+  {{ m.input('record_format', 'Preferred format', values, errors, help='Default: electronic copies by email.') }}
+  <div class="row">
+    {{ m.input('fee_cap', 'Fee cap (USD)', values, errors, help='The draft asks the agency to contact you before exceeding it.', attrs='inputmode="decimal"') }}
+    {{ m.input('fee_waiver_reason', 'Fee waiver or reduction reason (optional)', values, errors) }}
+  </div>
+
+  <h2>4. Requester</h2>
+  <div class="row">
+    {{ m.input('requester_name', 'Name', values, errors, required=true, attrs='autocomplete="name"') }}
+    {{ m.input('requester_email', 'Email for replies', values, errors, type='email', attrs='autocomplete="email"') }}
+  </div>
+  {{ m.textarea('requester_address', 'Postal address', values, errors, rows=2, help='Needed if you have no email, and on most official forms.') }}
+  {{ m.input('requester_phone', 'Phone (optional)', values, errors, type='tel', attrs='autocomplete="tel"') }}
+
+  <p class="help">Official form: <a href="{{ pack.form.url }}" target="_blank" rel="noreferrer noopener">{{ pack.form.name }}</a>. {{ pack.form.note }}</p>
+  <button type="submit">Create case and draft</button>
+</form>
+{% endif %}
+{% endblock %}

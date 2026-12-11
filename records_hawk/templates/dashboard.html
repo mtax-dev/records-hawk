@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+{% if empty %}
+<section class="panel empty">
+  <h2>Welcome. Nothing is tracked yet.</h2>
+  <p>Records Hawk keeps public-records requests, agency correspondence and deadline estimates on this computer.</p>
+  <ol class="steps">
+    <li><a href="{{ url_for('jurisdictions') }}">Pick a jurisdiction</a> and read its limits.</li>
+    <li><a href="{{ url_for('agency_form') }}">Add an agency route</a> copied from the agency's official page.</li>
+    <li><a href="{{ url_for('case_new') }}">Start a case</a>, review the exact draft, then file it.</li>
+  </ol>
+  <form method="post" action="{{ url_for('demo_seed') }}" class="inline">
+    {{ m.csrf() }}
+    <button type="submit" class="secondary">Load synthetic demo data</button>
+    <span class="help">Fictional agencies only; demo mail goes to the local outbox.</span>
+  </form>
+</section>
+{% else %}
+
+<div class="grid">
+<section class="panel" aria-labelledby="h-attn">
+  <h2 id="h-attn">Needs attention</h2>
+  {% if problem_filings %}
+    <ul class="list">
+    {% for f in problem_filings %}
+      <li class="urgent"><a href="{{ url_for('case_detail', case_id=f.case_id) }}#filings">{{ f.token }}</a>: {{ f.kind }} send is <strong>{{ f.state }}</strong>{% if f.last_error %} ({{ f.last_error }}){% endif %}</li>
+    {% endfor %}
+    </ul>
+  {% endif %}
+  {% if review_count %}<p class="urgent"><a href="{{ url_for('inbox') }}">{{ review_count }} message(s) need linking in the Inbox</a></p>{% endif %}
+  {% if unclassified %}<p><a href="{{ url_for('inbox') }}">{{ unclassified|length }} matched message(s) to classify</a></p>{% endif %}
+  {% if reminders %}
+    <ul class="list">
+      {% for r in reminders %}
+      <li class="{{ 'urgent' if r.kind == 'overdue' else '' }}">
+        <a href="{{ url_for('case_detail', case_id=r.case_id) }}">{{ r.message }}</a>
+        <form method="post" action="{{ url_for('reminder_dismiss', rid=r.id) }}" class="inline">{{ m.csrf() }}<button class="link" type="submit">Dismiss</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% if not (problem_filings or review_count or unclassified or reminders) %}<p class="muted">Nothing needs attention right now.</p>{% endif %}
+  <form method="post" action="{{ url_for('worker_run') }}">{{ m.csrf() }}<button type="submit" class="secondary">Check deadlines now</button></form>
+</section>
+
+<section class="panel" aria-labelledby="h-due">
+  <h2 id="h-due">Due in the next 14 days</h2>
+  {% if due %}
+  <table>
+    <thead><tr><th scope="col">Due</th><th scope="col">Case</th><th scope="col">Deadline</th></tr></thead>
+    <tbody>
+    {% for d in due %}
+      <tr class="{{ 'overdue' if d.due_on < today.isoformat() else '' }}"><td data-label="Due"><time datetime="{{ d.due_on }}">{{ d.due_on }}</time></td>
+        <td data-label="Case"><a href="{{ url_for('case_detail', case_id=d.case_id) }}#deadlines">{{ d.token }}</a> {{ d.title }}</td>
+        <td data-label="Deadline">{{ d.kind }} ({{ d.source.replace('_',' ') }})</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No estimated deadlines in the next two weeks.</p>{% endif %}
+</section>
+</div>
+
+<section class="panel" aria-labelledby="h-open">
+  <h2 id="h-open">Open cases <a class="button small" href="{{ url_for('case_new') }}">New case</a></h2>
+  {% if rows %}
+  <table class="cases">
+    <thead><tr><th scope="col">Case</th><th scope="col">Agency</th><th scope="col">Status</th><th scope="col">Next action</th></tr></thead>
+    <tbody>
+    {% for c, a in rows %}
+      <tr>
+        <td data-label="Case"><a href="{{ url_for('case_detail', case_id=c.id) }}">{{ c.token }}</a><br>{{ c.title }}</td>
+        <td data-label="Agency">{{ c.agency_name }}<br><span class="muted">{{ PACKS[c.jurisdiction].short }}</span></td>
+        <td data-label="Status">{{ m.status(c.status) }}</td>
+        <td data-label="Next action" class="{{ 'urgent' if a.urgent else '' }}"><a href="{{ url_for('case_detail', case_id=c.id) }}#{{ a.anchor }}">{{ a.text }}</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No open cases. <a href="{{ url_for('case_new') }}">Start one.</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

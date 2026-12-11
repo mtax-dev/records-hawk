@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Jurisdictions{% endblock %}
+{% block content %}
+<h1>Jurisdictions</h1>
+<p class="help">Each pack is versioned; every deadline records the pack version used. Rules were checked against the linked official sources on each pack's check date. Estimates are not legal advice.</p>
+{% for code, p in PACKS.items() %}
+<section class="panel" id="{{ code }}" aria-labelledby="h-{{ code }}">
+  <h2 id="h-{{ code }}">{{ p.name }} <span class="muted">v{{ p.version }}, checked {{ p.checked_on }}</span></h2>
+  <p><a href="{{ p.law.url }}" target="_blank" rel="noreferrer noopener">{{ p.law.title }}</a></p>
+  <dl class="kv">
+    <dt>Send to</dt><dd>{{ p.request_role }}</dd>
+    <dt>Clock starts</dt><dd>{{ p.receipt_anchor }}</dd>
+    <dt>Response</dt><dd>{{ p.response.label }} ({{ p.response.citation }})</dd>
+    <dt>Extensions</dt><dd>{{ p.extension.note }} ({{ p.extension.citation }})</dd>
+    <dt>No response</dt><dd>{{ p.no_response.note }}</dd>
+    <dt>Appeal</dt><dd>{{ p.appeal.body }}: {% if p.appeal.mode == 'stated' %}date stated in the determination letter{% else %}{{ p.appeal.days }} {{ 'business' if p.appeal.mode == 'business' else 'calendar' }} days from the {{ p.appeal.start }}{% endif %} ({{ p.appeal.citation }}). {{ p.appeal.note }} <a href="{{ p.appeal.url }}" target="_blank" rel="noreferrer noopener">Official appeal instructions</a></dd>
+    <dt>Form</dt><dd><a href="{{ p.form.url }}" target="_blank" rel="noreferrer noopener">{{ p.form.name }}</a>. {{ p.form.note }}</dd>
+    <dt>Follow-up reminder</dt><dd>{{ p.followup_after_days }} days after filing if no receipt is recorded</dd>
+    <dt>Calendar</dt><dd>{{ p.calendar_note }}</dd>
+  </dl>
+  <h3>Limitations</h3>
+  <ul>{% for l in p.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+  <h3>Official sources</h3>
+  <ul>{% for s in p.sources %}<li><a href="{{ s.url }}" target="_blank" rel="noreferrer noopener">{{ s.label }}</a></li>{% endfor %}</ul>
+  <h3>Official example agencies</h3>
+  <p class="help">Links only. Start a route from one, then copy the current address or portal from the official page yourself.</p>
+  <ul>{% for ex in p.example_agencies %}
+    <li><a href="{{ ex.official_url }}" target="_blank" rel="noreferrer noopener">{{ ex.name }}</a> — {{ ex.notes }}
+      <a href="{{ url_for('agency_form', example=code ~ ':' ~ loop.index0) }}">Start route from this</a></li>{% endfor %}</ul>
+  <p><a class="button small" href="{{ url_for('case_new', jurisdiction=code) }}">New {{ p.short }} case</a></p>
+</section>
+{% endfor %}
+{% endblock %}

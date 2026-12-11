@@ -1,0 +1,106 @@
+{
+  "code": "us-nj",
+  "name": "New Jersey Open Public Records Act (OPRA)",
+  "short": "NJ OPRA",
+  "version": "2026.12.11",
+  "checked_on": "2026-12-11",
+  "law": {
+    "title": "Open Public Records Act, N.J.S.A. 47:1A-1 et seq.",
+    "url": "https://www.nj.gov/grc/laws/act/"
+  },
+  "sources": [
+    {
+      "label": "OPRA text (Government Records Council)",
+      "url": "https://www.nj.gov/grc/laws/act/"
+    },
+    {
+      "label": "GRC: time to respond and special cases",
+      "url": "https://www.nj.gov/grc/public/complaints/time.html"
+    },
+    {
+      "label": "GRC: agency OPRA request forms",
+      "url": "https://www.nj.gov/grc/public/request/"
+    },
+    {
+      "label": "GRC: filing a Denial of Access Complaint",
+      "url": "https://nj.gov/grc/register/"
+    },
+    {
+      "label": "Example agency page: City of Wildwood clerk",
+      "url": "https://wildwoodnj.gov/clerk"
+    },
+    {
+      "label": "New Jersey OPRA Central and state agency intake",
+      "url": "https://www.nj.gov/opra/"
+    },
+    {
+      "label": "NJ Department of Environmental Protection records office",
+      "url": "https://dep.nj.gov/opra/"
+    }
+  ],
+  "request_role": "Agency records custodian",
+  "receipt_anchor": "Date the designated custodian received a complete request (N.J.S.A. 47:1A-5(i)). Use the custodian’s acknowledgment, portal confirmation or delivery proof.",
+  "response": {
+    "days": 7,
+    "unit": "business",
+    "citation": "N.J.S.A. 47:1A-5(i)",
+    "label": "Response due: 7 business days after the custodian receives the request"
+  },
+  "extension": {
+    "citation": "N.J.S.A. 47:1A-5(i); GRC timing guidance",
+    "note": "Longer periods (for example 14 business days on a qualifying path, or records in storage) apply only when the custodian gives notice that qualifies. Record the date stated in the custodian's notice; Records Hawk never applies an automatic extension."
+  },
+  "no_response": {
+    "note": "A custodian's failure to respond within the time allowed is a deemed denial (N.J.S.A. 47:1A-5(i)). Record the deemed-denial date to compute the GRC complaint estimate.",
+    "appeal_from_deemed_denial": true
+  },
+  "appeal": {
+    "mode": "calendar_roll",
+    "days": 45,
+    "citation": "N.J.S.A. 47:1A-6 and GRC complaint instructions",
+    "start": "date you received a written denial, or the missed response deadline",
+    "body": "Government Records Council (Denial of Access Complaint), or Superior Court (manual)",
+    "url": "https://nj.gov/grc/register/",
+    "note": "The GRC’s estimate rolls forward when the last day is closed. A response after a deemed denial does not restart the GRC complaint period. Complete the official complaint PDF yourself and follow the GRC’s rules on supporting material. Superior Court filings and later litigation require separate review."
+  },
+  "followup_after_days": 8,
+  "form": {
+    "name": "Agency-adopted official OPRA request form",
+    "url": "https://www.nj.gov/grc/public/request/",
+    "note": "Use the form adopted by the specific agency. Complete the required fields, declarations and signature yourself. When filing by email, upload the completed form as evidence and attach it to the draft."
+  },
+  "calendar_note": "Weekends and federal holidays are skipped as an approximation. New Jersey state holidays that differ from the federal list (and agency closures) must be added as closures.",
+  "limitations": [
+    "Clock starts only when you record the custodian's receipt date.",
+    "The 14-business-day path and storage/archive timing apply only from a qualifying custodian notice; record that date as a changed due date with evidence.",
+    "GRC complaint timing follows the GRC complaint page; Superior Court actions are manual.",
+    "Records Hawk does not evaluate commercial-purpose or Daniel's Law questions."
+  ],
+  "templates": {
+    "request_subject": "OPRA request: $title [$token]",
+    "request_body": "To the Custodian of Records, $agency_name:\n\nThis is a request for government records under the Open Public Records Act, N.J.S.A. 47:1A-1 et seq. The agency's completed official OPRA request form is attached where the agency requires it.\n\nRecords requested:\n$description\n\nDate range: $date_range\nPreferred format: $record_format\n\n$fee_paragraph\n\nIf access is denied in whole or in part, please state the specific basis for each denial.\n\nPlease keep the reference $token in the subject line of any reply.\n\n$requester_block\n",
+    "followup_subject": "Status of OPRA request: $title [$token]",
+    "followup_body": "To the Custodian of Records, $agency_name:\n\nI am following up on my OPRA request \"$title\" (reference $token), submitted $filed_on. $receipt_line\n\nPlease confirm the date the request was received and when a response will be provided.\n\n$requester_block\n",
+    "appeal_subject": "OPRA Denial of Access Complaint preparation: $title [$token]",
+    "appeal_body": "Denial of Access Complaint notes for the Government Records Council\n\nAgency: $agency_name\nRequest: \"$title\" (reference $token)\nDenial or deemed denial date: $notice_on\n\nRecords requested and denied:\n[List each item.]\n\nWhy the denial was improper:\n[Explain for each item.]\n\nAttach: the OPRA request, the custodian's response (if any) and related correspondence. File using the GRC's official complaint process.\n\n$requester_block\n"
+  },
+  "example_agencies": [
+    {
+      "name": "City of Wildwood (City Clerk, OPRA custodian)",
+      "role": "Agency records custodian",
+      "official_url": "https://wildwoodnj.gov/clerk",
+      "submission_method": "mail",
+      "appeal_url": "https://nj.gov/grc/register/",
+      "notes": "Copy the clerk's current submission route and the agency-adopted OPRA form from the official page."
+    },
+    {
+      "name": "New Jersey Department of Environmental Protection",
+      "role": "Office of Record Access",
+      "official_url": "https://dep.nj.gov/opra/",
+      "submission_method": "portal",
+      "portal_url": "https://www.nj.gov/dep/opra/opraform.html",
+      "appeal_url": "https://nj.gov/grc/register/",
+      "notes": "Use the official online form and complete the required certification yourself."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Evidence #{{ ev.id }}{% endblock %}
+{% block content %}
+{% if ev.case_id %}<p><a href="{{ url_for('case_detail', case_id=ev.case_id) }}#evidence">← Case</a></p>{% else %}<p><a href="{{ url_for('inbox') }}">← Inbox</a></p>{% endif %}
+<h1>Evidence #{{ ev.id }}: {{ ev.filename }}</h1>
+<dl class="kv panel">
+  <dt>Type</dt><dd>{{ EVIDENCE_KINDS.get(ev.kind, ev.kind) }} ({{ ev.source }})</dd>
+  <dt>Content type</dt><dd>{{ ev.content_type }}</dd>
+  <dt>Size</dt><dd>{{ ev.size }} bytes</dd>
+  <dt>SHA-256</dt><dd><code>{{ ev.sha256 }}</code></dd>
+  <dt>Integrity</dt><dd>{% if intact %}Stored bytes match the hash.{% else %}<strong class="error-text">Stored file is missing or altered.</strong>{% endif %}</dd>
+  <dt>Stored</dt><dd>{{ ev.created_at }}</dd>
+  {% if ev.parent_id %}<dt>Extracted from</dt><dd><a href="{{ url_for('evidence_view', eid=ev.parent_id) }}">evidence #{{ ev.parent_id }}</a></dd>{% endif %}
+  {% if ev.description %}<dt>Description</dt><dd>{{ ev.description }}</dd>{% endif %}
+</dl>
+<p><a class="button" href="{{ url_for('evidence_download', eid=ev.id) }}">Download original</a> <span class="help">Files are always downloaded, never displayed inside Records Hawk.</span></p>
+{% if text is not none %}<h2>Text</h2><pre class="body">{{ text }}</pre>{% endif %}
+{% endblock %}

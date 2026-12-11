@@ -1,0 +1,51 @@
+{
+  "code": "us-federal",
+  "name": "US federal FOIA",
+  "short": "FOIA",
+  "version": "2026.12.11",
+  "checked_on": "2026-12-11",
+  "law": {"title": "Freedom of Information Act, 5 U.S.C. § 552", "url": "https://www.justice.gov/oip/freedom-information-act-5-usc-552"},
+  "sources": [
+    {"label": "FOIA statute text (DOJ OIP)", "url": "https://www.justice.gov/oip/freedom-information-act-5-usc-552"},
+    {"label": "How to make a FOIA request (FOIA.gov)", "url": "https://www.foia.gov/how-to.html"},
+    {"label": "Find the agency / component (FOIA.gov agency search)", "url": "https://www.foia.gov/agency-search.html"},
+    {"label": "Federal holidays (OPM)", "url": "https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/"},
+    {"label": "EPA request process and appeals", "url": "https://www.epa.gov/foia/foia-request-process"},
+    {"label": "DOJ: submit and track a request or appeal", "url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal"}
+  ],
+  "request_role": "FOIA office of the component that holds the records",
+  "receipt_anchor": "Date the request was received by the agency component designated to receive it (5 U.S.C. § 552(a)(6)(A)(ii)). Use the agency's acknowledgment or portal confirmation; a send date alone is not proof of receipt.",
+  "response": {"days": 20, "unit": "business", "citation": "5 U.S.C. § 552(a)(6)(A)(i)", "label": "Determination due: 20 working days after receipt"},
+  "extension": {"citation": "5 U.S.C. § 552(a)(6)(B)", "note": "Unusual-circumstances extensions require written agency notice. Record the date the agency states; Records Hawk never adds extension days on its own."},
+  "no_response": {"note": "If no determination arrives by the estimated date, the requester may be treated as having exhausted administrative remedies (5 U.S.C. § 552(a)(6)(C)(i)). Litigation is outside this tool. Records Hawk computes no deadline from a non-response.", "appeal_from_deemed_denial": false},
+  "appeal": {
+    "mode": "stated",
+    "min_calendar_days": 90,
+    "citation": "5 U.S.C. § 552(a)(6)(A)(i)(III)(aa)",
+    "start": "date of the adverse determination notice",
+    "body": "The agency's designated FOIA appeal authority named in the determination letter",
+    "url": "https://www.foia.gov/how-to.html",
+    "note": "Enter the appeal deadline stated in the agency's determination letter. The statute only requires agencies to allow at least 90 days; each agency's regulations set the actual window."
+  },
+  "followup_after_days": 10,
+  "form": {"name": "No universal federal form", "url": "https://www.foia.gov/how-to.html", "note": "Each agency or component has its own intake (portal, email or mail). Use FOIA.gov agency search to find the component's official route."},
+  "calendar_note": "Weekends and federal holidays (OPM list) are skipped. Inauguration Day and unscheduled federal closures are not built in; add them as closures.",
+  "limitations": [
+    "Clock starts only when you record the component's receipt date. The up-to-10-working-day misrouting allowance in § 552(a)(6)(A)(ii) is not applied automatically.",
+    "Tolling for clarification or fee issues and unusual-circumstances extensions are never applied automatically; record the agency's stated date with evidence.",
+    "Expedited processing, fee categories and fee-waiver outcomes are not evaluated.",
+    "Appeal deadlines come only from the agency's determination letter."
+  ],
+  "templates": {
+    "request_subject": "FOIA request: $title [$token]",
+    "request_body": "To the FOIA Officer, $agency_name:\n\nUnder the Freedom of Information Act, 5 U.S.C. § 552, I request copies of the following records:\n\n$description\n\nDate range: $date_range\nPreferred format: $record_format\n\n$fee_paragraph\n\nIf any portion of the records is withheld, please release all reasonably segregable portions and identify the exemption(s) relied upon.\n\nPlease keep the reference $token in the subject line of any reply.\n\n$requester_block\n",
+    "followup_subject": "Status of FOIA request: $title [$token]",
+    "followup_body": "To the FOIA Officer, $agency_name:\n\nI am following up on my FOIA request \"$title\" (reference $token), filed $filed_on. $receipt_line\n\nPlease tell me the tracking number assigned to this request, its current status and the estimated date of completion.\n\n$requester_block\n",
+    "appeal_subject": "FOIA appeal: $title [$token]",
+    "appeal_body": "To the FOIA appeal authority, $agency_name:\n\nI appeal the determination dated $notice_on on my FOIA request \"$title\" (reference $token).\n\nGrounds for appeal:\n[State why the withholding, search or fee decision was incorrect. Attach the request and the determination letter.]\n\nI ask that the appeal authority review the adequacy of the search and release all reasonably segregable, non-exempt records.\n\n$requester_block\n"
+  },
+  "example_agencies": [
+    {"name": "U.S. Environmental Protection Agency (FOIA program)", "role": "Agency FOIA office", "official_url": "https://www.epa.gov/foia/foia-request-process", "submission_method": "portal", "appeal_url": "https://www.epa.gov/foia/foia-request-process", "notes": "Official page describes how to submit requests and appeals. Copy the current intake route from that page; Records Hawk ships no contact details."},
+    {"name": "U.S. Department of Justice (Office of Information Policy and components)", "role": "Component FOIA office", "official_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "submission_method": "portal", "appeal_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "notes": "DOJ components each have their own intake. The OIP general-inquiries email does not accept FOIA requests; use the official submission route on this page."}
+  ]
+}

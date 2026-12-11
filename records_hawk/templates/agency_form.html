@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}{{ 'Edit' if agency_id else 'Add' }} agency route{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('agencies') }}">← Agencies</a></p>
+<h1>{{ 'Edit' if agency_id else 'Add' }} agency route</h1>
+<p class="help">Copy every detail from the agency's official page. Do not guess addresses. If the official page lists a portal or mail only, choose that: Records Hawk will give you a manual handoff checklist instead of sending email.</p>
+{% if errors %}<p class="flash flash-error" role="alert">Please fix the {{ errors|length }} problem(s) below.</p>{% endif %}
+<form method="post" class="panel">
+  {{ m.csrf() }}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% set jur_opts = [] %}{% for code, p in PACKS.items() %}{% set _ = jur_opts.append((code, p.name)) %}{% endfor %}
+  {{ m.select('jurisdiction', 'Jurisdiction', jur_opts, values, errors, required=true) }}
+  {{ m.input('name', 'Agency name', values, errors, required=true) }}
+  {{ m.input('role', 'Office / role that receives requests', values, errors, help='e.g. FOIA office of the component, Open Records Officer, Custodian of Records.') }}
+
+  <fieldset><legend>Request route</legend>
+    {{ m.select('submission_method', 'Accepts requests by', SUBMISSION_METHODS.items(), values, errors, required=true) }}
+    {{ m.input('submission_email', 'Request email address', values, errors, type='email', help='Only if the official page says requests may be emailed to it.') }}
+    {{ m.input('portal_url', 'Portal URL', values, errors, type='url') }}
+    {{ m.textarea('mailing_address', 'Postal / delivery address', values, errors, rows=3) }}
+    {{ m.input('form_url', 'Official request form URL', values, errors, type='url') }}
+    {{ m.checkbox('form_required', 'This agency requires its own form (email filing will require an attached completed form)', values, errors) }}
+  </fieldset>
+
+  <fieldset><legend>Appeal route</legend>
+    {{ m.select('appeal_method', 'Appeals are filed by', APPEAL_METHODS.items(), values, errors, blank='') }}
+    {{ m.input('appeal_email', 'Appeal email address', values, errors, type='email') }}
+    {{ m.input('appeal_url', 'Appeal instructions URL', values, errors, type='url') }}
+    {{ m.textarea('appeal_notes', 'Appeal notes', values, errors, rows=2, help='e.g. which appeals officer applies to this agency.') }}
+  </fieldset>
+
+  <fieldset><legend>Provenance</legend>
+    {{ m.input('source_url', 'Official page you checked', values, errors, type='url', required=true) }}
+    {{ m.input('verified_on', 'Date checked', values, errors, type='date', required=true) }}
+    {{ m.textarea('notes', 'Notes', values, errors, rows=2) }}
+    {{ m.checkbox('attest', 'I copied this route from the official source on the date above.', values, errors) }}
+  </fieldset>
+  <button type="submit">Save route</button>
+</form>
+{% endblock %}

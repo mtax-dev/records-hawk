@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
+{% block title %}{{ case.token }}{% endblock %}
+{% block content %}
+<header class="case-head">
+  <p class="muted">{{ pack.name }} · pack v{{ case.pack_version }}{% if case.pack_version != pack.version %} (current v{{ pack.version }}){% endif %}</p>
+  <h1>{{ case.title }} <span class="token">{{ case.token }}</span></h1>
+  <p>{{ m.status(case.status) }} · {{ agency.name }}{% if agency.synthetic %} <span class="badge">synthetic</span>{% endif %}</p>
+  <p class="next {{ 'urgent' if action.urgent else '' }}"><strong>Next:</strong> <a href="#{{ action.anchor }}">{{ action.text }}</a></p>
+</header>
+
+<div class="grid">
+<section class="panel" id="deadlines" aria-labelledby="h-dl">
+  <h2 id="h-dl">Deadlines</h2>
+  {% for d in deadlines %}{{ m.deadline_card(d) }}{% else %}
+    <p><strong>Response clock not started.</strong> It starts only when you record the agency's receipt.</p>
+    <p class="help">{{ pack.receipt_anchor }}</p>
+  {% endfor %}
+  {% if history %}
+  <details><summary>Superseded estimates ({{ history|length }})</summary>
+    <ul class="list">{% for d in history %}<li>{{ d.kind }}: {{ d.due_on or '—' }} ({{ d.source.replace('_',' ') }}) — {{ d.superseded_reason }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="h-route">
+  <h2 id="h-route">Agency route</h2>
+  <dl class="kv">
+    <dt>Role</dt><dd>{{ agency.role or pack.request_role }}</dd>
+    <dt>Submit by</dt><dd>{{ SUBMISSION_METHODS[agency.submission_method] }}
+      {% if agency.submission_email %}<br>{{ agency.submission_email }}{% endif %}
+      {% if agency.portal_url %}<br><a href="{{ agency.portal_url }}" target="_blank" rel="noreferrer noopener">Open portal</a>{% endif %}
+      {% if agency.mailing_address %}<br><span class="pre">{{ agency.mailing_address }}</span>{% endif %}</dd>
+    <dt>Official form</dt><dd>{% if agency.form_url %}<a href="{{ agency.form_url }}" target="_blank" rel="noreferrer noopener">Official form link</a>{% if agency.form_required %} <strong>(required by this agency)</strong>{% endif %}{% else %}<a href="{{ pack.form.url }}" target="_blank" rel="noreferrer noopener">{{ pack.form.name }}</a>{% endif %}</dd>
+    <dt>Appeal</dt><dd>{{ APPEAL_METHODS[agency.appeal_method] }}{% if agency.appeal_email %}: {{ agency.appeal_email }}{% endif %}
+      {% if agency.appeal_url %}<br><a href="{{ agency.appeal_url }}" target="_blank" rel="noreferrer noopener">Appeal instructions</a>{% endif %}
+      {% if agency.appeal_notes %}<br>{{ agency.appeal_notes }}{% endif %}</dd>
+    <dt>Verified</dt><dd>{{ agency.verified_on }} from <a href="{{ agency.source_url }}" target="_blank" rel="noreferrer noopener">source</a>{% if stale %} <span class="warn">(over a year old: re-check)</span>{% endif %}</dd>
+  </dl>
+  <p><a href="{{ url_for('agency_form', agency_id=agency.id, next=url_for('case_detail', case_id=case.id)) }}">Edit route</a></p>
+</section>
+</div>
+
+<section class="panel" id="drafts" aria-labelledby="h-drafts">
+  <h2 id="h-drafts">Drafts and filings</h2>
+  <table>
+    <thead><tr><th scope="col">Draft</th><th scope="col">Subject</th><th scope="col">State</th><th scope="col">Actions</th></tr></thead>
+    <tbody>
+    {% for d in drafts %}
+      <tr><td data-label="Draft">{{ DRAFT_KINDS[d.kind] }} #{{ d.id }}</td><td data-label="Subject">{{ d.subject }}</td>
+        <td data-label="State">{{ 'editing' if d.status == 'editing' else 'filed (locked)' }}</td>
+        <td data-label="Actions" class="actions">
+          {% if d.status == 'editing' %}<a href="{{ url_for('draft_edit', draft_id=d.id) }}">Edit</a>{% endif %}
+          <a href="{{ url_for('draft_preview', draft_id=d.id) }}">Preview / file</a>
+          <a href="{{ url_for('draft_export', draft_id=d.id) }}">Export .txt</a>
+        </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if case.status != 'closed' %}
+  <form method="post" action="{{ url_for('draft_create', case_id=case.id) }}" class="inline">
+    {{ m.csrf() }}
+    <label for="new-draft-kind">New draft</label>
+    <select id="new-draft-kind" name="kind">
+      <option value="followup">Follow-up / status inquiry</option>
+      <option value="reply">Reply (clarification, fee decision)</option>
+      <option value="appeal">Appeal</option>
+    </select>
+    <button type="submit" class="secondary">Create</button>
+    <span class="help">Drafts are never sent without your preview and confirmation.</span>
+  </form>
+  {% endif %}
+
+  <h3 id="filings">Filing attempts</h3>
+  {% if filings %}
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">Kind</th><th scope="col">Method</th><th scope="col">State</th><th scope="col">Details</th></tr></thead>
+    <tbody>
+    {% for f in filings %}
+      <tr class="{{ 'urgent' if f.state in ('ambiguous','failed','sending') else '' }}">
+        <td data-label="#">{{ f.id }}</td><td data-label="Kind">{{ DRAFT_KINDS[f.kind] }}</td>
+        <td data-label="Method">{{ f.method }}{% if f.transport %} ({{ f.transport }}){% endif %}</td>
+        <td data-label="State"><strong>{{ f.state }}</strong>{% if f.attempts > 1 %} after {{ f.attempts }} attempts{% endif %}</td>
+        <td data-label="Details">
+          {% if f.submitted_on %}Submitted {{ f.submitted_on }}. {% endif %}
+          {% if f.message_id %}<code>{{ f.message_id }}</code>{% endif %}
+          {% if f.confirmation %}Confirmation: {{ f.confirmation }}{% endif %}
+          {% if f.last_error %}<br>Last error: {{ f.last_error }}{% endif %}
+          {% if f.evidence_id %}<br><a href="{{ url_for('evidence_view', eid=f.evidence_id) }}">Exact content (evidence #{{ f.evidence_id }})</a>{% endif %}
+          {% if f.state == 'failed' %}
+            <form method="post" action="{{ url_for('filing_retry', filing_id=f.id) }}" class="inline">{{ m.csrf() }}<button type="submit">Retry same message</button></form>
+            <a href="{{ url_for('draft_handoff', draft_id=f.draft_id) }}">or file manually</a>
+          {% elif f.state == 'ambiguous' %}
+            <div class="resolve">
+              <p class="warn">The server may have accepted this message. Check your mail account's Sent folder or wait for a reply before resending.</p>
+              <form method="post" action="{{ url_for('filing_resolve', filing_id=f.id) }}">
+                {{ m.csrf() }}
+                <div class="field"><label for="note-{{ f.id }}">How did you check?</label><input id="note-{{ f.id }}" name="note"></div>
+                <button type="submit" name="action" value="confirm_sent">It was delivered</button>
+                <button type="submit" name="action" value="confirm_not_sent" class="secondary">It was not delivered</button>
+                <div class="field"><label for="ct-{{ f.id }}">To resend anyway, type RESEND</label><input id="ct-{{ f.id }}" name="confirm_text" autocomplete="off"></div>
+                <button type="submit" name="action" value="resend" class="danger">Resend same Message-ID</button>
+              </form>
+            </div>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nothing filed yet.</p>{% endif %}
+</section>
+
+<section class="panel" id="events" aria-labelledby="h-events">
+  <h2 id="h-events">Record what happened</h2>
+  {% if case.status == 'closed' %}<p class="muted">Case closed. You can still add a <a href="{{ url_for('event_form', case_id=case.id, kind='note') }}">note</a>.</p>
+  {% else %}
+  <ul class="chips">
+    {% for k, spec in EVENT_KINDS.items() %}<li><a href="{{ url_for('event_form', case_id=case.id, kind=k) }}">{{ spec.label }}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="h-corr">
+  <h2 id="h-corr">Correspondence</h2>
+  {% if messages %}
+  <ul class="list">
+    {% for msg in messages %}<li><a href="{{ url_for('message_detail', mid=msg.id) }}">{{ msg.subject or '(no subject)' }}</a> from {{ msg.from_addr }}
+      {% if not msg.classified %}<span class="badge">to classify</span>{% endif %}{% if msg.auto_reply %} <span class="badge">auto-reply</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">No agency mail linked yet. Import .eml files or sync IMAP from the <a href="{{ url_for('inbox') }}">Inbox</a>.</p>{% endif %}
+</section>
+
+<section class="panel" id="evidence" aria-labelledby="h-ev">
+  <h2 id="h-ev">Evidence</h2>
+  {% if evidence %}
+  <table>
+    <thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Type</th><th scope="col">SHA-256</th></tr></thead>
+    <tbody>
+    {% for e in evidence %}
+      <tr><td data-label="#">{{ e.id }}</td><td data-label="File"><a href="{{ url_for('evidence_view', eid=e.id) }}">{{ e.filename }}</a> <span class="muted">{{ (e.size / 1024)|round(1) }} KB</span></td>
+        <td data-label="Type">{{ EVIDENCE_KINDS.get(e.kind, e.kind) }}{% if e.parent_id %} (from #{{ e.parent_id }}){% endif %}</td>
+        <td data-label="SHA-256"><code title="{{ e.sha256 }}">{{ e.sha256[:16] }}…</code></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No evidence yet.</p>{% endif %}
+  <form method="post" action="{{ url_for('evidence_upload', case_id=case.id) }}" enctype="multipart/form-data" class="upload">
+    {{ m.csrf() }}
+    <div class="row">
+      <div class="field"><label for="file">File</label><input id="file" name="file" type="file" required></div>
+      <div class="field"><label for="kind">Type</label>
+        <select id="kind" name="kind">{% for k, v in EVIDENCE_KINDS.items() if k not in ('outbound_email','inbound_email','attachment') %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="description">Description</label><input id="description" name="description"></div>
+    </div>
+    <button type="submit" class="secondary">Upload evidence</button>
+    <span class="help">Stored read-only with its SHA-256. Upload the completed official form here, then attach it to the draft.</span>
+  </form>
+</section>
+
+<section class="panel" id="timeline" aria-labelledby="h-tl">
+  <h2 id="h-tl">Timeline</h2>
+  <ol class="timeline">
+    {% for e in events %}
+      <li><time datetime="{{ e.event_date }}">{{ e.event_date }}</time> <strong>{{ event_label(e.kind) }}</strong>
+        {% if e.summary %}— {{ e.summary }}{% endif %}
+        {% if e.evidence_id %}<a href="{{ url_for('evidence_view', eid=e.evidence_id) }}">evidence #{{ e.evidence_id }}</a>{% endif %}
+        <span class="muted">({{ e.actor }})</span></li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="panel" id="close" aria-labelledby="h-close">
+  <h2 id="h-close">Export and close</h2>
+  <p><a class="button secondary" href="{{ url_for('case_export', case_id=case.id) }}">Download case bundle (.zip)</a>
+    <span class="help">Timeline, manifest with hashes, and original evidence. Check it with <code>hawk verify-bundle</code>.</span></p>
+  {% if case.status != 'closed' %}
+  <form method="post" action="{{ url_for('case_close', case_id=case.id) }}">
+    {{ m.csrf() }}
+    <div class="row">
+      <div class="field"><label for="reason">Closing reason</label>
+        <select id="reason" name="reason" required><option value="">Choose…</option>{% for k, v in CLOSE_REASONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="close-note">Note</label><input id="close-note" name="note"></div>
+    </div>
+    {% if deadlines %}<div class="field check"><input id="acknowledge_open" type="checkbox" name="acknowledge_open" value="1"><label for="acknowledge_open">I understand open deadlines will stop being tracked.</label></div>{% endif %}
+    <button type="submit" class="danger">Close case</button>
+  </form>
+  {% else %}<p>Closed {{ case.closed_at }} ({{ CLOSE_REASONS.get(case.close_reason, case.close_reason) }}).</p>{% endif %}
+</section>
+{% endblock %}
