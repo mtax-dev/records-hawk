@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "records-hawk"
-version = "0.2.0"
+version = "0.2.1"
 description = "Open-source FOIA request tracker and local public records automation for federal FOIA, Pennsylvania RTKL and New Jersey OPRA."
 keywords = ["FOIA", "public records", "right-to-know", "RTKL", "OPRA", "open government", "request tracker"]
 readme = "README.md"

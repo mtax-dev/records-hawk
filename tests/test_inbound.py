@@ -1,6 +1,9 @@
 """Inbound correlation, dedupe, attachments, unsafe content and IMAP idempotency."""
+import re
+
 from records_hawk import inbound, mail
 from records_hawk.seed import make_email
+from records_hawk.web import create_app
 
 ME = "requester@sample.example"
 
@@ -71,6 +74,7 @@ def test_malformed_and_oversize(hawk, new_case):
 class FakeIMAP:
     def __init__(self, messages, uidvalidity=b"7"):
         self.messages, self.uidvalidity = messages, uidvalidity
+        self.fetches = []
 
     def login(self, user, password):
         return "OK", [b""]
@@ -85,10 +89,19 @@ class FakeIMAP:
     def uid(self, command, *args):
         if command == "SEARCH":
             start = int(args[1].split(":")[0])
-            hits = [u for u in self.messages if u >= start] or [max(self.messages)]  # IMAP returns last UID for n:*
+            hits = [u for u in self.messages if u >= start] or ([max(self.messages)] if self.messages else [])
             return "OK", [" ".join(map(str, hits)).encode()]
-        uid = int(args[0])
-        return "OK", [(f"1 (UID {uid} BODY[] {{1}}".encode(), self.messages[uid]), b")"]
+        uid, item = int(args[0]), args[1]
+        self.fetches.append((uid, item))
+        raw = self.messages[uid]
+        if item == "(RFC822.SIZE)":
+            return "OK", [f"1 (UID {uid} RFC822.SIZE {len(raw)})".encode()]
+        if "[HEADER.FIELDS" in item:
+            raw = raw.partition(b"\r\n\r\n")[0] + b"\r\n\r\n"
+        bound = re.search(r"<0\.(\d+)>", item)
+        assert bound is not None
+        raw = raw[:int(bound[1])]
+        return "OK", [(f"1 (UID {uid} BODY[]<0> {{{len(raw)}}}".encode(), raw), b")"]
 
     def logout(self):
         pass
@@ -107,3 +120,51 @@ def test_imap_sync_is_idempotent(hawk, new_case):
     again = inbound.imap_sync(hawk)
     assert again["duplicate"] == 2
     assert hawk.one("SELECT COUNT(*) n FROM messages")["n"] == 2
+
+
+def test_oversize_imap_message_is_flagged_without_blocking_the_next_reply(hawk, new_case):
+    case_id, _, mid = filed_case(hawk, new_case)
+    large = (b"Subject: Large responsive records\r\nMessage-ID: <large@agency.example>\r\n\r\n"
+             + b"x" * hawk.cfg.max_message_bytes)
+    reply = make_email("agency@agency.example", ME, "Next case reply", "Agency response", in_reply_to=mid)
+    fake = FakeIMAP({12: large, 15: reply})
+    hawk.imap_factory = lambda cfg: fake
+    result = inbound.imap_sync(hawk)
+    assert result["oversized"] == result["matched"] == 1
+    assert result["errors"] == 0
+    assert not any(uid == 12 and "(BODY.PEEK[]" in query for uid, query in fake.fetches)
+    message = hawk.one("SELECT * FROM messages")
+    assert message["case_id"] == case_id
+    assert hawk.one("SELECT last_uid FROM imap_state")["last_uid"] == 15
+    assert inbound.imap_sync(hawk)["oversized"] == 0
+    notice = hawk.one("SELECT * FROM imap_oversize")
+    assert (notice["imap_uid"], notice["subject"], notice["size_bytes"]) == (12, "Large responsive records", len(large))
+    assert notice["message_id"] == "<large@agency.example>"
+
+    client = create_app(hawk).test_client()
+    assert b"Large responsive records" in client.get("/inbox").data
+    with client.session_transaction() as session:
+        token = session["csrf"]
+    assert client.post(f"/inbox/oversized/{notice['id']}/acknowledge", data={"csrf_token": token}).status_code == 302
+    assert b"Large responsive records" not in client.get("/inbox").data
+    assert hawk.one("SELECT acknowledged_at FROM imap_oversize")["acknowledged_at"]
+
+
+def test_incomplete_imap_literal_is_retried_without_storing_partial_evidence(hawk, new_case):
+    _, _, mid = filed_case(hawk, new_case)
+    raw = make_email("agency@agency.example", ME, "Agency response", "Record", in_reply_to=mid)
+
+    class ShortBody(FakeIMAP):
+        def uid(self, command, *args):
+            status, rows = super().uid(command, *args)
+            if command == "FETCH" and args[1].startswith("(BODY.PEEK[]"):
+                rows = [(rows[0][0], rows[0][1][:-1]), rows[1]]
+            return status, rows
+
+    hawk.imap_factory = lambda cfg: ShortBody({12: raw})
+    result = inbound.imap_sync(hawk)
+    assert result["errors"] == 1 and result["fetched"] == 0
+    assert hawk.one("SELECT last_uid FROM imap_state")["last_uid"] == 0
+    assert hawk.one("SELECT COUNT(*) n FROM messages")["n"] == 0
+    hawk.imap_factory = lambda cfg: FakeIMAP({12: raw})
+    assert inbound.imap_sync(hawk)["matched"] == 1

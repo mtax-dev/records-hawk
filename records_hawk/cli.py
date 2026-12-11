@@ -76,6 +76,8 @@ def cmd_worker(args) -> int:
     if not args.no_imap:
         try:
             out["imap"] = imap_sync(hawk, limit=args.limit)
+            if out["imap"].get("errors"):
+                status = 1
         except Exception as exc:  # report, keep going with reminders
             out["imap"] = {"error": type(exc).__name__}
             status = 1
@@ -91,6 +93,7 @@ def cmd_worker(args) -> int:
     out["reminders"] = run_reminders(hawk)
     out["due_14_days"] = due_summary(hawk, 14)[:50]
     out["review_queue"] = hawk.one("SELECT COUNT(*) n FROM messages WHERE status='review'")["n"]
+    out["oversized_pending"] = hawk.one("SELECT COUNT(*) n FROM imap_oversize WHERE acknowledged_at IS NULL")["n"]
     _print(out, args.json)
     return status
 
@@ -156,6 +159,28 @@ def cmd_sample(args) -> int:
     return 0 if result["ok"] else 1
 
 
+def cmd_mail_check(args) -> int:
+    from .mail_check import check
+    try:
+        cfg = Config.from_env(data_dir=args.data_dir)  # no database or files are touched
+    except SystemExit as exc:
+        _print({"ok": False, "config_error": str(exc)}, args.json)
+        return 1
+    result = check(cfg, transport=args.transport, connect=args.connect)
+    if args.json:
+        _print(result, True)
+    else:
+        print(f"mail-check: {'OK' if result['ok'] else 'FAILED'}" +
+              (" (connection check)" if args.connect else " (offline)"))
+        for name, r in result["transports"].items():
+            extra = f" [{r['check']}]" if r.get("check") else ""
+            print(f"  {name}: {r['status']}{extra}" + (f" missing {', '.join(r['missing'])}" if r.get("missing") else ""))
+            for key in ("hint", "note"):
+                if r.get(key):
+                    print(f"    {r[key]}")
+    return 0 if result["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="hawk", description="Records Hawk: local public-records request tracker.")
     p.add_argument("--data-dir", help="Data directory (default: $RH_DATA_DIR or ./instance)")
@@ -198,6 +223,11 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("sample", help="Run the offline synthetic journey in a temp directory")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_sample)
+    s = sub.add_parser("mail-check", help="Validate mail settings; --connect logs in without sending or reading mail")
+    s.add_argument("--connect", action="store_true", help="Log in to SMTP and open IMAP read-only")
+    s.add_argument("--transport", choices=("all", "smtp", "imap"), default="all")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_mail_check)
     args = p.parse_args(argv)
     return args.fn(args)
 

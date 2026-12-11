@@ -254,20 +254,62 @@ def _default_imap(cfg):
                              timeout=cfg.timeout)
 
 
+def select_imap_mailbox(client, mailbox: str):
+    quoted = '"' + mailbox.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return client.select(quoted, readonly=True)
+
+
+def _imap_size(client, uid: int) -> int | None:
+    status, rows = client.uid("FETCH", str(uid), "(RFC822.SIZE)")
+    if status != "OK":
+        return None
+    for row in rows or ():
+        if not isinstance(row, bytes):
+            continue
+        identifier = re.search(rb"\bUID\s+(\d{1,10})(?=[ )])", row, re.I)
+        size = re.search(rb"\bRFC822\.SIZE\s+(\d{1,10})(?=[ )])", row, re.I)
+        if identifier and size and int(identifier[1]) == uid:
+            return int(size[1])
+    return None
+
+
+def _imap_literal(client, uid: int, item: str) -> bytes | None:
+    status, rows = client.uid("FETCH", str(uid), item)
+    if status != "OK":
+        return None
+    return next((part[1] for part in rows or () if isinstance(part, tuple)), None)
+
+
+def _record_oversize(hawk: Hawk, client, mailbox: str, uidvalidity: str, uid: int, size: int) -> None:
+    """Save a recovery notice with a small header preview and leave the original on IMAP."""
+    try:
+        raw = _imap_literal(client, uid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT MESSAGE-ID)]<0.4096>)")
+        headers = BytesParser(policy=policy.default).parsebytes((raw or b"")[:4096], headersonly=True)
+        subject, message_id = _hdr(headers, "Subject")[:500], _hdr(headers, "Message-ID")[:320]
+    except (OSError, imaplib.IMAP4.error):
+        subject, message_id = "", ""
+    hawk.db.execute(
+        "INSERT OR IGNORE INTO imap_oversize (mailbox,uidvalidity,imap_uid,size_bytes,subject,message_id,created_at)"
+        " VALUES (?,?,?,?,?,?,?)", (mailbox, uidvalidity, uid, size, subject, message_id, utcnow()),
+    )
+
+
 def imap_sync(hawk: Hawk, limit: int = 200) -> dict:
     cfg = hawk.cfg
     if not hawk.imap_factory and not cfg.imap_ready():
         return {"skipped": "IMAP not configured"}
     mailbox = cfg.imap_mailbox
     client = (hawk.imap_factory or _default_imap)(cfg)
-    counts = {"fetched": 0, "matched": 0, "review": 0, "duplicate": 0, "own_outbound": 0, "errors": 0}
+    counts = {"fetched": 0, "matched": 0, "review": 0, "duplicate": 0, "own_outbound": 0, "oversized": 0, "errors": 0}
     try:
         client.login(cfg.imap_user, cfg.imap_password)
-        typ, _ = client.select(f'"{mailbox}"' if " " in mailbox else mailbox, readonly=True)
+        typ, _ = select_imap_mailbox(client, mailbox)
         if typ != "OK":
             raise RuntimeError("cannot select mailbox")
         _, uv = client.response("UIDVALIDITY")
         uidvalidity = (uv[0].decode() if uv and uv[0] else "")
+        if not uidvalidity.isascii() or not uidvalidity.isdigit():
+            raise RuntimeError("mailbox did not report UIDVALIDITY")
         state = hawk.one("SELECT * FROM imap_state WHERE mailbox=?", (mailbox,))
         last = state["last_uid"] if state and state["uidvalidity"] == uidvalidity else 0
         hawk.db.execute("INSERT INTO imap_state (mailbox, uidvalidity, last_uid) VALUES (?,?,?) ON CONFLICT(mailbox)"
@@ -280,14 +322,21 @@ def imap_sync(hawk: Hawk, limit: int = 200) -> dict:
             raise RuntimeError("cannot search mailbox")
         uids = sorted(int(x) for x in (data[0] or b"").split() if int(x) > last)[:limit]
         for uid in uids:
-            typ, fetched = client.uid("FETCH", str(uid), "(BODY.PEEK[])")
-            raw = next((part[1] for part in fetched or [] if isinstance(part, tuple)), None)
-            if typ != "OK" or raw is None:
+            size = _imap_size(client, uid)
+            if size is None or size == 0:
                 counts["errors"] += 1
-                break  # do not advance past a message we could not read
-            result = import_raw(hawk, raw, source="imap", mailbox=mailbox, uid=uid, actor="worker")
-            counts["fetched"] += 1
-            counts[result["status"]] = counts.get(result["status"], 0) + 1
+                break
+            if size > cfg.max_message_bytes:
+                _record_oversize(hawk, client, mailbox, uidvalidity, uid, size)
+                counts["oversized"] += 1
+            else:
+                raw = _imap_literal(client, uid, f"(BODY.PEEK[]<0.{size + 1}>)")
+                if raw is None or len(raw) != size:
+                    counts["errors"] += 1
+                    break  # retry an incomplete message instead of storing partial evidence
+                result = import_raw(hawk, raw, source="imap", mailbox=mailbox, uid=uid, actor="worker")
+                counts["fetched"] += 1
+                counts[result["status"]] = counts.get(result["status"], 0) + 1
             hawk.db.execute("UPDATE imap_state SET last_uid=MAX(last_uid,?) WHERE mailbox=? AND uidvalidity=?",
                             (uid, mailbox, uidvalidity))
             hawk.db.commit()

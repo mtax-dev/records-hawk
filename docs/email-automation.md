@@ -15,7 +15,21 @@ Use a dedicated mailbox or folder for public records. Set the mail variables for
 
 - Gmail supports app passwords for eligible accounts. Configure SMTP at `smtp.gmail.com:465` and IMAP at `imap.gmail.com:993` when your provider policy permits it. Managed Workspace policies may require OAuth. [Gmail protocol settings](https://developers.google.com/workspace/gmail/imap/imap-smtp) · [Google app-password eligibility](https://support.google.com/accounts/answer/185833)
 - Use your organization's approved OAuth-connected workflow for Exchange Online IMAP. Microsoft Entra OAuth for IMAP and SMTP requires tenant and mailbox configuration. Records Hawk accepts SMTP and IMAP credentials such as app passwords where permitted today. [Exchange Online modern authentication](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)
-- Once mail is configured, run `hawk worker --json` to verify intake and view the number of messages matched or sent to review. Resolved transport outcomes are visible on the case. [Records Hawk mail variables](../README.md#mail-configuration)
+- Once mail is configured, check the connection, then run `hawk worker --json` to view the number of messages matched or sent to review. Resolved transport outcomes are visible on the case. [Records Hawk mail variables](../README.md#mail-configuration)
+
+### Check SMTP or IMAP without sending mail
+
+```sh
+hawk mail-check --json
+hawk mail-check --connect --transport smtp
+hawk mail-check --connect --transport imap
+```
+
+The first command checks the environment without opening sockets or creating a case database. With `--connect`, SMTP tests TLS and login only, and IMAP opens the configured mailbox read-only. SMTP credentials can be checked in sandbox mode. Keep `RH_MAIL_MODE=sandbox` until you are ready to approve actual requests. A passing connection check confirms access to the configured service. Use a separate approved test to confirm delivery and reply matching with a mailbox you control.
+
+### Recover oversized IMAP replies
+
+When a message exceeds the original email limit, Records Hawk lists it in **Inbox → Oversized emails to recover** and continues with later messages. The original stays in the provider mailbox. Use the subject or Message-ID to locate it, export the original `.eml` from your mail client, and import it in the Inbox. Raise `RH_MAX_ATTACHMENT_MB` and restart the server or worker if the file still exceeds the configured limit. Mark the notice handled when recovery is complete.
 
 ## Use the local EML mail drop
 
@@ -51,3 +65,10 @@ The sample goes to Inbox → Needs linking. If the worker processes the same ori
 3. Run `hawk worker --mail-drop /path/to/agency-mail --no-imap --json`. Review the case link and any suggested facts in the Inbox. For signed mail, confirm the exported attachments against Outlook before relying on them. [Microsoft Outlook connector limitations](https://learn.microsoft.com/en-us/connectors/office365/#known-issues-and-limitations)
 
 The repository includes the file-drop connector and proves it with synthetic original mail. The provider recipes require you to configure a connection you control. Keep the sandbox outbox for local tests and send live mail from the confirmed SMTP screen or an approved mail client.
+
+## Run a small filing pilot
+
+1. Run `hawk sample` to check the complete synthetic case from draft to verified export. For a file-drop integration, also run the example above with `--no-imap`.
+2. Use a dedicated mailbox or folder. Run the no-send connection checks for the transports you configured. For a controlled delivery check, use only a test recipient and mailbox you are authorized to use.
+3. Select a small set of real records requests you already intend to file. Confirm each agency's intake and receipt rule, then use the approved email or portal workflow. Check your first acknowledgments manually against the raw message, the assigned case, and the effective receipt date.
+4. Review the inbox and any oversized-mail notices each working day. At the end of the pilot, run `hawk pilot-report --since YYYY-MM-DD --json`. Use the report for filing and linking coverage, and verify a sample of the actual case matches and released records yourself.

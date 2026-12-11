@@ -30,6 +30,22 @@
 </section>
 </div>
 
+{% if oversized %}
+<section class="panel" id="oversized" aria-labelledby="h-oversized">
+  <h2 id="h-oversized">Oversized emails to recover ({{ oversized|length }})</h2>
+  <p>These messages are still in your mail provider. Export the original <code>.eml</code> and import it here after raising the message limit if needed.</p>
+  <ul class="list">{% for msg in oversized %}
+    <li>
+      <strong>{{ msg.subject or 'Subject unavailable' }}</strong>
+      <br><span class="muted">{{ msg.mailbox }} · UID {{ msg.imap_uid }} · {{ '{:,}'.format(msg.size_bytes) }} bytes</span>
+      {% if msg.message_id %}<br><code>{{ msg.message_id }}</code>{% endif %}
+      <form method="post" action="{{ url_for('inbox_oversize_acknowledge', notice_id=msg.id) }}" class="inline">
+        {{ m.csrf() }}<button type="submit" class="secondary">Mark handled</button>
+      </form>
+    </li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 <section class="panel" aria-labelledby="h-class">
   <h2 id="h-class">Matched, not yet classified ({{ unclassified|length }})</h2>
   {% if unclassified %}

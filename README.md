@@ -12,6 +12,7 @@ Operators confirm each email filing and complete agency portal, signature, ident
 - Record an office's published time zone, receipt cutoff and open or closed dates. Download active deadlines as an `.ics` calendar.
 - Import original mail from a watched folder. Review suggested receipt dates, tracking numbers, extensions and fees alongside the quoted source.
 - Download structured filing details, index released documents with page or row references, and report outcomes for a filing pilot.
+- In v0.2.1, run a no-send mail setup check and recover oversized IMAP emails from the Inbox without blocking later replies.
 
 ## Contents
 
@@ -78,7 +79,7 @@ On first run the dashboard shows an empty state. From there you can load the syn
 | `RH_DATA_DIR` | `./instance` | Database, evidence, outbox and secret key |
 | `RH_HOST` / `RH_PORT` | `127.0.0.1` / `5000` | Bind address. Non-loopback hosts are refused. |
 | `RH_ALLOW_REMOTE` | unset | Set to `1` only behind your own authenticated TLS proxy |
-| `RH_MAX_ATTACHMENT_MB` | `25` | Per-file limit for uploads and inbound attachments |
+| `RH_MAX_ATTACHMENT_MB` | `25` | Per-file attachment limit. The original email limit is about twice this value plus 1 MB. |
 | `RH_MAIL_DROP_DIR` | unset | Optional local folder of original `.eml` files for scheduled intake |
 
 ### Upgrade from v0.1
@@ -97,6 +98,8 @@ Stop the server and scheduled worker, copy the full data directory, then install
 All mail settings come from environment variables. Passwords are never stored in the database or shown in the UI.
 
 For an approved mail provider, configure SMTP and IMAP below. For Gmail, Microsoft 365, or a workflow that exports mail, use the local `.eml` connector. [Email automation and provider setup](docs/email-automation.md)
+
+Run `hawk mail-check` to validate configured SMTP and IMAP settings offline. Add `--connect` to test the configured logins over TLS. The connection check sends no email, opens IMAP read-only and reports settings errors without exposing credentials. [Pilot readiness steps](docs/email-automation.md#run-a-small-filing-pilot)
 
 **Sandbox is the default.** In sandbox mode, filing writes the exact `.eml` to `<data>/outbox/` and reports "SANDBOX: nothing was delivered". Live sending needs `RH_MAIL_MODE=live` and every SMTP field.
 

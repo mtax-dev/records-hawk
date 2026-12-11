@@ -56,9 +56,13 @@ class SMTPTransport:
         if self.cfg.smtp_security == "ssl":
             return smtplib.SMTP_SSL(self.cfg.smtp_host, self.cfg.smtp_port, timeout=self.cfg.timeout, context=ctx)
         client = smtplib.SMTP(self.cfg.smtp_host, self.cfg.smtp_port, timeout=self.cfg.timeout)
-        client.ehlo()
-        client.starttls(context=ctx)
-        client.ehlo()
+        try:
+            client.ehlo()
+            client.starttls(context=ctx)
+            client.ehlo()
+        except Exception:
+            client.close()
+            raise
         return client
 
     def send(self, raw: bytes, mail_from: str, rcpt_to: list[str]) -> None:

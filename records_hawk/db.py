@@ -193,6 +193,19 @@ CREATE TABLE IF NOT EXISTS imap_state (
   uidvalidity TEXT NOT NULL,
   last_uid INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS imap_oversize (
+  id INTEGER PRIMARY KEY,
+  mailbox TEXT NOT NULL,
+  uidvalidity TEXT NOT NULL,
+  imap_uid INTEGER NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  message_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  acknowledged_at TEXT,
+  UNIQUE(mailbox, uidvalidity, imap_uid)
+);
 """
 
 

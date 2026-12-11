@@ -55,7 +55,7 @@ p.warn { padding: .4rem .6rem; border-radius: 4px; }
 .field.check label { font-weight: 400; margin: 0; }
 .field.check .help, .field.check .field-error { grid-column: 2; }
 .req { font-weight: 400; color: var(--muted); font-size: .85rem; }
-input[type=text], input[type=email], input[type=url], input[type=date], input[type=tel], input:not([type]), select, textarea {
+input[type=text], input[type=search], input[type=email], input[type=url], input[type=date], input[type=time], input[type=tel], input:not([type]), select, textarea {
   width: 100%; padding: .5rem .6rem; font: inherit; color: inherit; background: #fff; border: 1px solid #8c959f; border-radius: 6px; }
 input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin-top: .2rem; }
 textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; }

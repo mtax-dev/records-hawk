@@ -3,6 +3,7 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
+{% if oversized_count %}<p class="warn"><a href="{{ url_for('inbox', _anchor='oversized') }}">{{ oversized_count }} oversized email{{ 's' if oversized_count != 1 else '' }} to review in the Inbox</a></p>{% endif %}
 
 {% if empty %}
 <section class="panel empty">

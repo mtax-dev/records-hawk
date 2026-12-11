@@ -105,6 +105,7 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
             "dashboard.html", empty=hawk.is_empty(), rows=rows, reminders=reminders.open_reminders(hawk),
             due=reminders.due_summary(hawk, 14),
             problem_filings=mail.filings(hawk, states=("ambiguous", "failed", "sending")),
+            oversized_count=hawk.one("SELECT COUNT(*) n FROM imap_oversize WHERE acknowledged_at IS NULL")["n"],
             unclassified=hawk.all("SELECT m.*, c.token FROM messages m JOIN cases c ON c.id=m.case_id"
                                   " WHERE m.classified=0 AND m.status IN ('matched','linked') ORDER BY m.id"))
 
@@ -406,6 +407,7 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
                                   " WHERE m.classified=0 AND m.status IN ('matched','linked') ORDER BY m.id DESC"),
             recent=hawk.all("SELECT m.*, c.token FROM messages m LEFT JOIN cases c ON c.id=m.case_id"
                             " ORDER BY m.id DESC LIMIT 30"),
+            oversized=hawk.all("SELECT * FROM imap_oversize WHERE acknowledged_at IS NULL ORDER BY id DESC"),
             imap=hawk.cfg.imap_ready())
 
     @app.post("/inbox/import")
@@ -425,10 +427,20 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
     def inbox_sync():
         try:
             res = inbound.imap_sync(hawk)
-            flash(f"IMAP sync: {res}", "ok")
+            level = "error" if res.get("errors") else "warn" if res.get("oversized") else "ok"
+            flash(f"IMAP sync: {res}", level)
         except Exception as exc:  # network/auth problems are shown, not raised
             flash(f"IMAP sync failed: {type(exc).__name__}", "error")
         return redirect(url_for("inbox"))
+
+    @app.post("/inbox/oversized/<int:notice_id>/acknowledge")
+    def inbox_oversize_acknowledge(notice_id):
+        hawk.db.execute(
+            "UPDATE imap_oversize SET acknowledged_at=CURRENT_TIMESTAMP WHERE id=? AND acknowledged_at IS NULL",
+            (notice_id,),
+        )
+        hawk.db.commit()
+        return redirect(url_for("inbox", _anchor="oversized"))
 
     @app.get("/messages/<int:mid>")
     def message_detail(mid):
