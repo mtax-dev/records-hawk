@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from datetime import date
 from pathlib import Path
 
 from .config import LOOPBACK_HOSTS, Config
@@ -66,6 +68,7 @@ def cmd_demo(args) -> int:
 def cmd_worker(args) -> int:
     from .inbound import imap_sync
     from .mail import reconcile_stale
+    from .mail_drop import import_drop
     from .reminders import due_summary, run_reminders
     hawk = _hawk(args)
     out: dict = {"stale_sends_marked_ambiguous": reconcile_stale(hawk)}
@@ -75,6 +78,15 @@ def cmd_worker(args) -> int:
             out["imap"] = imap_sync(hawk, limit=args.limit)
         except Exception as exc:  # report, keep going with reminders
             out["imap"] = {"error": type(exc).__name__}
+            status = 1
+    drop = args.mail_drop or os.environ.get("RH_MAIL_DROP_DIR")
+    if drop:
+        try:
+            out["mail_drop"] = import_drop(hawk, Path(drop).expanduser(), limit=args.limit)
+            if out["mail_drop"].get("errors"):
+                status = 1
+        except (OSError, ValueError) as exc:
+            out["mail_drop"] = {"error": type(exc).__name__}
             status = 1
     out["reminders"] = run_reminders(hawk)
     out["due_14_days"] = due_summary(hawk, 14)[:50]
@@ -104,6 +116,12 @@ def cmd_import(args) -> int:
         res = import_raw(hawk, Path(path).read_bytes(), source="cli", actor="cli")
         results.append({"file": path, **res})
     print(json.dumps(results, indent=2))
+    return 0
+
+
+def cmd_pilot_report(args) -> int:
+    from .pilot import pilot_report
+    _print(pilot_report(_hawk(args), args.since, args.include_demo), args.json)
     return 0
 
 
@@ -151,15 +169,21 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int)
     s.add_argument("--no-serve", action="store_true")
     s.set_defaults(fn=cmd_demo)
-    s = sub.add_parser("worker", help="Scheduled job: flag interrupted sends, sync IMAP, queue reminders")
+    s = sub.add_parser("worker", help="Scheduled job: sync or import mail, check filings and queue reminders")
     s.add_argument("--no-imap", action="store_true")
-    s.add_argument("--limit", type=int, default=200, help="Max messages per IMAP run")
+    s.add_argument("--mail-drop", help="Import original .eml files from this folder (or set RH_MAIL_DROP_DIR)")
+    s.add_argument("--limit", type=int, default=200, help="Maximum messages per mail source per run")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_worker)
     s = sub.add_parser("due", help="List deadlines due soon")
     s.add_argument("--days", type=int, default=14)
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_due)
+    s = sub.add_parser("pilot-report", help="Summarize request filing, reply intake and returned records")
+    s.add_argument("--since", type=date.fromisoformat, help="Earliest case creation date (YYYY-MM-DD)")
+    s.add_argument("--include-demo", action="store_true", help="Include cases filed to the synthetic demo agencies")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_pilot_report)
     s = sub.add_parser("import-eml", help="Import .eml files into the inbox")
     s.add_argument("files", nargs="+")
     s.set_defaults(fn=cmd_import)

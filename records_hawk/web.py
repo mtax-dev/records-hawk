@@ -9,11 +9,15 @@ from urllib.parse import urlsplit
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for)
 
-from . import inbound, mail, reminders
+from . import discovery, inbound, mail, reminders
 from .config import Config
 from .export import export_case
+from .ics import build_ics
+from .handoff import handoff_data
 from .pa_form import STANDARD_FORM, prefill_standard_form
 from .packs import all_packs, get_pack
+from .records_index import RECORD_TYPES, records_index, tag_record
+from .reply_suggestions import suggest_events
 from .seed import seed_demo
 from .service import (APPEAL_METHODS, CLOSE_REASONS, DRAFT_KINDS, EVENT_KINDS, EVIDENCE_KINDS, RECEIPT_BASES,
                       STATUSES, SUBMISSION_METHODS, Hawk, ValidationError, event_label)
@@ -135,7 +139,8 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
     @app.route("/cases/new", methods=["GET", "POST"])
     def case_new():
         values = request.form.to_dict() if request.method == "POST" else {
-            "jurisdiction": request.args.get("jurisdiction", "")}
+            "jurisdiction": request.args.get("jurisdiction", ""), "agency_id": request.args.get("agency_id", "")}
+        q = request.args.get("q", "").strip()[:100]
         errors = {}
         if request.method == "POST":
             try:
@@ -147,8 +152,11 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
         jur = values.get("jurisdiction")
         agencies = hawk.agencies(jur) if jur in all_packs() else []
         options = [(a["id"], f"{a['name']} — {SUBMISSION_METHODS[a['submission_method']]}") for a in agencies]
-        return render_template("case_new.html", values=values, errors=errors, agencies=agencies,
-                               agency_options=options, pack=all_packs().get(jur)), (400 if errors else 200)
+        results = discovery.search(hawk, q, jur) if q and jur in all_packs() else None
+        return render_template("case_new.html", values=values, errors=errors, agencies=agencies, q=q,
+                               results=results, search_page="case_new", fixed_jur=jur if jur in all_packs() else "",
+                               agency_options=options, pack=all_packs().get(jur)), \
+            (400 if errors else 200)
 
     @app.get("/cases/<int:case_id>")
     def case_detail(case_id):
@@ -185,7 +193,18 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
         if kind not in EVENT_KINDS:
             abort(404)
         message_id = request.values.get("message", type=int)
+        message = hawk.one("SELECT * FROM messages WHERE id=? AND case_id=?", (message_id, case_id)) if message_id else None
+        if message_id and message is None:
+            abort(404)
         values = request.form.to_dict() if request.method == "POST" else {"event_date": hawk.today().isoformat()}
+        suggestion = None
+        if request.method == "GET" and message and request.args.get("suggested") == "1" and not message["classified"]:
+            suggestion = next((item for item in suggest_events(message["body_text"], auto_reply=message["auto_reply"])
+                               if item.kind == kind), None)
+            if suggestion:
+                values[suggestion.field] = suggestion.value
+                if suggestion.kind == "receipt":
+                    values["receipt_basis"] = "agency_ack"
         errors = {}
         if request.method == "POST":
             try:
@@ -199,7 +218,7 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
                 errors = exc.errors
         return render_template("event_form.html", case=case, kind=kind, spec=EVENT_KINDS[kind], values=values,
                                errors=errors, pack=get_pack(case["jurisdiction"]), evidence=hawk.case_evidence(case_id),
-                               message=hawk.one("SELECT * FROM messages WHERE id=?", (message_id,)) if message_id else None,
+                               message=message, suggestion=suggestion,
                                response=hawk.active_deadline(case_id, "response"), RECEIPT_BASES=RECEIPT_BASES,
                                EVIDENCE_KINDS=EVIDENCE_KINDS), (400 if errors else 200)
 
@@ -230,6 +249,13 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
         name, blob = export_case(hawk, case_id)
         return Response(blob, mimetype="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/cases/<int:case_id>/released-records.json")
+    def case_records_index(case_id):
+        case = get_case(case_id)
+        return Response(json.dumps(records_index(hawk, case_id), indent=2) + "\n",
+                        mimetype="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{case["token"]}-released-records.json"'})
 
     # ---- drafts / filing ------------------------------------------------
     def get_draft(draft_id: int):
@@ -336,6 +362,12 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
         return Response(hawk.draft_text(draft_id), mimetype="text/plain",
                         headers={"Content-Disposition": f'attachment; filename="{d["kind"]}-draft-{draft_id}.txt"'})
 
+    @app.get("/drafts/<int:draft_id>/handoff.json")
+    def draft_handoff_json(draft_id):
+        get_draft(draft_id)
+        return Response(json.dumps(handoff_data(hawk, draft_id), indent=2) + "\n", mimetype="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="handoff-{draft_id}.json"'})
+
     @app.post("/drafts/<int:draft_id>/copy")
     def draft_copy(draft_id):
         d = get_draft(draft_id)
@@ -401,11 +433,12 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
     @app.get("/messages/<int:mid>")
     def message_detail(mid):
         m = hawk.one("SELECT * FROM messages WHERE id=?", (mid,)) or abort(404)
+        suggestions = suggest_events(m["body_text"], auto_reply=m["auto_reply"]) if m["case_id"] and not m["classified"] else []
         return render_template("message.html", msg=m, case=hawk.case(m["case_id"]) if m["case_id"] else None,
                                attachments=hawk.all("SELECT * FROM evidence WHERE parent_id=? ORDER BY id",
                                                     (m["evidence_id"],)),
                                raw=hawk.one("SELECT * FROM evidence WHERE id=?", (m["evidence_id"],)),
-                               cases=hawk.cases(), EVENT_KINDS=EVENT_KINDS)
+                               cases=hawk.cases(), EVENT_KINDS=EVENT_KINDS, suggestions=suggestions)
 
     @app.post("/messages/<int:mid>/link")
     def message_link(mid):
@@ -438,8 +471,20 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
         text = None
         if ev["size"] <= 200_000 and (ev["content_type"].startswith("text/plain") or ev["filename"].endswith(".txt")):
             text = hawk.evidence.get(ev["sha256"]).decode("utf-8", "replace")
+        tag = hawk.one("SELECT data FROM events WHERE evidence_id=? AND kind='record_tagged' ORDER BY id DESC LIMIT 1",
+                       (eid,))
         return render_template("evidence.html", ev=ev, text=text, intact=hawk.evidence.verify(ev["sha256"]),
-                               EVIDENCE_KINDS=EVIDENCE_KINDS)
+                               EVIDENCE_KINDS=EVIDENCE_KINDS, RECORD_TYPES=RECORD_TYPES,
+                               label=json.loads(tag["data"]) if tag else {})
+
+    @app.post("/evidence/<int:eid>/tag")
+    def evidence_tag(eid):
+        try:
+            tag_record(hawk, eid, request.form.get("record_type", ""), request.form.get("locator", ""))
+            flash("Record type and source reference saved.", "ok")
+        except ValidationError as exc:
+            fail(exc)
+        return redirect(url_for("evidence_view", eid=eid) + "#released-record")
 
     @app.get("/evidence/<int:eid>/download")
     def evidence_download(eid):
@@ -451,8 +496,12 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
     # ---- agencies / jurisdictions / settings ---------------------------------
     @app.get("/agencies")
     def agencies():
+        q, jur = request.args.get("q", "").strip()[:100], request.args.get("jurisdiction", "")
+        jur = jur if jur in all_packs() else ""
         return render_template("agencies.html", agencies=hawk.agencies(), SUBMISSION_METHODS=SUBMISSION_METHODS,
-                               stale={a["id"]: hawk.agency_stale(a) for a in hawk.agencies()})
+                               stale={a["id"]: hawk.agency_stale(a) for a in hawk.agencies()}, q=q, jur=jur,
+                               results=discovery.search(hawk, q, jur) if q else None,
+                               foia_count=len(discovery.foia_entries(hawk)))
 
     @app.route("/agencies/new", methods=["GET", "POST"])
     @app.route("/agencies/<int:agency_id>/edit", methods=["GET", "POST"])
@@ -477,20 +526,53 @@ def create_app(hawk: Hawk | None = None, cfg: Config | None = None) -> Flask:
             values["attest"] = ""
         else:
             values = {"jurisdiction": request.args.get("jurisdiction", ""), "appeal_method": "manual"}
-            example = request.args.get("example", "")
-            if ":" in example:
-                code, _, idx = example.partition(":")
-                pack = all_packs().get(code)
-                if pack and idx.isdigit() and int(idx) < len(pack["example_agencies"]):
-                    ex = pack["example_agencies"][int(idx)]
-                    values.update(jurisdiction=code, name=ex["name"], role=ex["role"],
-                                  submission_method=ex["submission_method"], source_url=ex["official_url"],
-                                  appeal_url=ex.get("appeal_url", ""), notes=ex.get("notes", ""),
-                                  portal_url=ex.get("portal_url", ""),
-                                  form_url=pack["form"]["url"] if pack["code"] != "us-federal" else "")
+            values.update(discovery.prefill(hawk, request.args.get("example", ""), request.args.get("foia", "")))
         return render_template("agency_form.html", values=values, errors=errors, agency_id=agency_id,
                                SUBMISSION_METHODS=SUBMISSION_METHODS, APPEAL_METHODS=APPEAL_METHODS,
+                               prefilled=bool(request.args.get("example") or request.args.get("foia")),
+                               office_days=hawk.agency_days(agency_id) if agency_id else [],
                                next=request.values.get("next", "")), (400 if errors else 200)
+
+    @app.post("/agencies/<int:agency_id>/days")
+    def agency_day_add(agency_id):
+        try:
+            hawk.add_agency_day(agency_id, request.form.to_dict())
+            flash("Office override saved. New response estimates use it; existing estimates are unchanged.", "ok")
+        except ValidationError as exc:
+            fail(exc)
+        return redirect(url_for("agency_form", agency_id=agency_id) + "#office-days")
+
+    @app.post("/agencies/<int:agency_id>/days/<int:day_id>/delete")
+    def agency_day_delete(agency_id, day_id):
+        hawk.db.execute("DELETE FROM agency_days WHERE id=? AND agency_id=?", (day_id, agency_id))
+        hawk.db.commit()
+        flash("Office override removed. Existing estimates are unchanged.", "ok")
+        return redirect(url_for("agency_form", agency_id=agency_id) + "#office-days")
+
+    @app.post("/agencies/foia-import")
+    def foia_import():
+        f = request.files.get("file")
+        try:
+            if not f or not f.filename:
+                raise ValidationError({"file": "Choose the FOIA.gov agency components JSON file."})
+            n = discovery.import_foia_metadata(hawk, f.read(5 * 1048576 + 1))
+            flash(f"Imported {n} FOIA.gov component names for local search. They are not filing routes.", "ok")
+        except ValidationError as exc:
+            fail(exc)
+        return redirect(url_for("agencies"))
+
+    def ics_response(body: str, name: str) -> Response:
+        return Response(body, mimetype="text/calendar",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/deadlines.ics")
+    def deadlines_ics():
+        return ics_response(build_ics(hawk), "records-hawk-deadlines.ics")
+
+    @app.get("/cases/<int:case_id>/deadlines.ics")
+    def case_ics(case_id):
+        case = get_case(case_id)
+        return ics_response(build_ics(hawk, case_id), f"{case['token']}-deadlines.ics")
 
     @app.get("/jurisdictions")
     def jurisdictions():

@@ -1,0 +1,10 @@
+<form method="get" action="{{ url_for(search_page|default('agencies')) }}" class="row" role="search">
+  <div class="field"><label for="agency-q">Agency name, city or abbreviation</label>
+    <input id="agency-q" name="q" type="search" value="{{ q or '' }}" maxlength="100"></div>
+  {% if fixed_jur %}<input type="hidden" name="jurisdiction" value="{{ fixed_jur }}">{% else %}
+  <div class="field"><label for="agency-jur">Jurisdiction</label>
+    <select id="agency-jur" name="jurisdiction"><option value="">All</option>
+      {% for code, p in PACKS.items() %}<option value="{{ code }}" {% if jur == code %}selected{% endif %}>{{ p.short }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <button type="submit" class="secondary">Search</button>
+</form>

@@ -1,0 +1,22 @@
+{% set back = url_for('case_new', jurisdiction=fixed_jur) if fixed_jur else '' %}
+{% if results %}
+<p class="help">Starter and imported results only prefill identity and official links. Open the official page, check the live instructions, then enter the date you checked and attest before saving.</p>
+<ul class="list" aria-label="Search results">{% for r in results %}
+  <li>
+    <strong>{{ r.name }}</strong> <span class="badge">{{ {'saved': 'saved route', 'starter': 'official starter link', 'foia_gov': 'FOIA.gov metadata'}[r.origin] }}</span>
+    <span class="muted">{{ PACKS[r.jurisdiction].short }}</span><br>
+    <a href="{{ r.source_url }}" target="_blank" rel="noreferrer noopener">Official page</a>
+    {% if r.portal_url %} · <a href="{{ r.portal_url }}" target="_blank" rel="noreferrer noopener">Official portal/form</a>{% endif %}
+    {% if r.origin == 'saved' %}
+      · verified {{ r.verified_on }}
+      · {% if back %}<a href="{{ url_for('case_new', jurisdiction=r.jurisdiction, agency_id=r.agency_id) }}">Use this route</a>{% else %}<a href="{{ url_for('agency_form', agency_id=r.agency_id) }}">Edit</a>{% endif %}
+    {% elif r.origin == 'starter' %}
+      · <a href="{{ url_for('agency_form', example=r.example, next=back) }}">Start route from this</a>
+    {% else %}
+      · <a href="{{ url_for('agency_form', foia=r.foia, next=back) }}">Start route from this</a>
+    {% endif %}
+    {% if r.notes %}<br><span class="help">{{ r.notes }}</span>{% endif %}
+  </li>{% endfor %}</ul>
+{% else %}
+<p class="muted">No saved or starter matches. Use the official directory links{% if not fixed_jur %} below{% endif %}, then add the route from the agency's own page.</p>
+{% endif %}

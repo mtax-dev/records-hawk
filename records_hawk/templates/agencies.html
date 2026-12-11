@@ -1,8 +1,27 @@
 {% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
 {% block title %}Agencies{% endblock %}
 {% block content %}
 <h1>Agency routes <a class="button small" href="{{ url_for('agency_form') }}">Add route</a></h1>
-<p class="help">Each route records where a request (and its appeal) goes, copied by you from the agency's official page, with the date you checked. Records Hawk ships no agency contact directory.</p>
+<p class="help">Each route records where a request (and its appeal) goes, copied by you from the agency's official page, with the date you checked. Records Hawk ships only a small set of official starter links, never contact details.</p>
+
+<section class="panel" id="find" aria-labelledby="h-find">
+  <h2 id="h-find">Find an agency</h2>
+  {% include 'agency_search.html' %}
+  {% if results is not none %}{% include 'agency_results.html' %}{% endif %}
+  <details><summary>Official directories (open in your browser; nothing is fetched automatically)</summary>
+    <ul>{% for code, p in PACKS.items() %}{% for l in p.get('directory_links', []) %}
+      <li>{{ p.short }}: <a href="{{ l.url }}" target="_blank" rel="noreferrer noopener">{{ l.label }}</a></li>{% endfor %}{% endfor %}</ul>
+    <form method="post" action="{{ url_for('foia_import') }}" enctype="multipart/form-data">
+      {{ m.csrf() }}
+      <div class="field"><label for="foia-file">Import FOIA.gov agency components JSON you downloaded (optional{% if foia_count %}; {{ foia_count }} names loaded{% endif %})</label>
+        <p class="help" id="foia-file-help">Only names, abbreviations and official https websites are kept, for local search. API metadata is not a filing route.</p>
+        <input id="foia-file" name="file" type="file" accept=".json,application/json" aria-describedby="foia-file-help"></div>
+      <button type="submit" class="secondary">Import metadata</button>
+    </form>
+  </details>
+</section>
+
 {% if agencies %}
 <table>
   <thead><tr><th scope="col">Agency</th><th scope="col">Jurisdiction</th><th scope="col">Submit by</th><th scope="col">Verified</th><th scope="col"></th></tr></thead>
@@ -14,6 +33,6 @@
       <td><a href="{{ url_for('agency_form', agency_id=a.id) }}">Edit</a></td></tr>{% endfor %}</tbody>
 </table>
 {% else %}
-<section class="panel empty"><p>No agency routes yet. Start from an official example on the <a href="{{ url_for('jurisdictions') }}">Jurisdictions</a> page, or <a href="{{ url_for('agency_form') }}">add one from scratch</a>.</p></section>
+<section class="panel empty"><p>No agency routes yet. Search above, start from an official example on the <a href="{{ url_for('jurisdictions') }}">Jurisdictions</a> page, or <a href="{{ url_for('agency_form') }}">add one from scratch</a>.</p></section>
 {% endif %}
 {% endblock %}

@@ -9,6 +9,7 @@ from pathlib import Path
 from . import __version__
 from .evidence import sha256
 from .packs import get_pack
+from .records_index import records_index
 from .service import STATUSES, Hawk, event_label, utcnow
 
 BUNDLE_FORMAT = "records-hawk-bundle/1"
@@ -20,6 +21,7 @@ timeline.txt/json  every recorded event in order, with evidence references
 deadlines.json     all deadline estimates, including superseded ones, with their reason trail
 filings.json       every filing attempt (email or manual handoff) and its state
 correspondence.json inbound messages and how each was matched or linked
+released-records.json released documents with file hashes and operator-supplied page, tab or row references
 evidence/          original bytes exactly as stored (raw .eml files, attachments, uploads)
 
 Check integrity with:  hawk verify-bundle <this-file.zip>
@@ -71,6 +73,7 @@ def export_case(hawk: Hawk, case_id: int) -> tuple[str, bytes]:
                 | {"raw": evidence_paths.get(m["evidence_id"])}
                 for m in hawk.all("SELECT * FROM messages WHERE case_id=? ORDER BY id", (case_id,))]
         add("correspondence.json", json.dumps(msgs, indent=2).encode())
+        add("released-records.json", json.dumps(records_index(hawk, case_id), indent=2).encode())
         add("README.txt", BUNDLE_README.encode())
         manifest = {
             "format": BUNDLE_FORMAT,

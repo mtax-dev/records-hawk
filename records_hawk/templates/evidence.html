@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% import 'macros.html' as m with context %}
 {% block title %}Evidence #{{ ev.id }}{% endblock %}
 {% block content %}
 {% if ev.case_id %}<p><a href="{{ url_for('case_detail', case_id=ev.case_id) }}#evidence">← Case</a></p>{% else %}<p><a href="{{ url_for('inbox') }}">← Inbox</a></p>{% endif %}
@@ -15,4 +16,13 @@
 </dl>
 <p><a class="button" href="{{ url_for('evidence_download', eid=ev.id) }}">Download original</a> <span class="help">Files are always downloaded, never displayed inside Records Hawk.</span></p>
 {% if text is not none %}<h2>Text</h2><pre class="body">{{ text }}</pre>{% endif %}
+{% if ev.case_id and ev.kind in ('records', 'attachment', 'other') and intact %}
+<form class="panel" method="post" id="released-record" action="{{ url_for('evidence_tag', eid=ev.id) }}">
+  {{ m.csrf() }}
+  <h2>Index this released record</h2>
+  {{ m.select('record_type', 'Record type', RECORD_TYPES.items(), label, {}, required=true) }}
+  {{ m.input('locator', 'Page, sheet or row reference', label, {}, help='For example, page 3 or FY2025 tab, row 27.') }}
+  <button type="submit">Save record details</button>
+</form>
+{% endif %}
 {% endblock %}

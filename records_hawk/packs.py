@@ -24,6 +24,9 @@ def validate_pack(pack: dict) -> list[str]:
     for ex in pack.get("example_agencies", []):
         if not str(ex.get("official_url", "")).startswith("https://"):
             problems.append(f"example agency without official https URL: {ex.get('name')}")
+    for link in pack.get("directory_links", []):
+        if not str(link.get("url", "")).startswith("https://"):
+            problems.append(f"directory link without https URL: {link.get('label')}")
     return problems
 
 

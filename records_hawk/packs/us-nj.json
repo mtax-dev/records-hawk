@@ -84,9 +84,14 @@
     "appeal_subject": "OPRA Denial of Access Complaint preparation: $title [$token]",
     "appeal_body": "Denial of Access Complaint notes for the Government Records Council\n\nAgency: $agency_name\nRequest: \"$title\" (reference $token)\nDenial or deemed denial date: $notice_on\n\nRecords requested and denied:\n[List each item.]\n\nWhy the denial was improper:\n[Explain for each item.]\n\nAttach: the OPRA request, the custodian's response (if any) and related correspondence. File using the GRC's official complaint process.\n\n$requester_block\n"
   },
+  "directory_links": [
+    {"label": "NJ OPRA index of state department records custodians", "url": "https://www.nj.gov/opra/"}
+  ],
   "example_agencies": [
     {
       "name": "City of Wildwood (City Clerk, OPRA custodian)",
+      "aliases": ["Wildwood", "Wildwood City Clerk"],
+      "city": "Wildwood",
       "role": "Agency records custodian",
       "official_url": "https://wildwoodnj.gov/clerk",
       "submission_method": "mail",
@@ -95,6 +100,8 @@
     },
     {
       "name": "New Jersey Department of Environmental Protection",
+      "aliases": ["NJDEP", "DEP", "Environmental Protection"],
+      "city": "Trenton",
       "role": "Office of Record Access",
       "official_url": "https://dep.nj.gov/opra/",
       "submission_method": "portal",

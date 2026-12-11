@@ -4,7 +4,7 @@ Every result carries the rule, citation, trigger, skipped days, pack version and
 UI can show *why* a date was produced. These are estimates, not legal advice."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from .calendar import BusinessCalendar
 
@@ -24,13 +24,45 @@ def _basis(pack: dict, **kw) -> dict:
     return base
 
 
-def response_deadline(pack: dict, cal: BusinessCalendar, receipt: date, trigger: str) -> tuple[date, dict]:
+def effective_receipt(cal: BusinessCalendar, observed: date, local_dt: datetime | None,
+                      office: dict | None) -> tuple[date, dict | None]:
+    """Apply an operator-confirmed local receipt cutoff. Only an explicit timestamp, a configured cutoff and a
+    confirmed office rule move the date; otherwise the observed (date-only) receipt is used unchanged."""
+    office = office or {}
+    if local_dt is None or not office.get("cutoff_confirmed") or not office.get("receipt_cutoff"):
+        return observed, None
+    cutoff = time.fromisoformat(office["receipt_cutoff"])
+    closed = cal.closed_reason(observed)
+    info = {"observed_date": observed.isoformat(), "observed_at": local_dt.isoformat(),
+            "time_zone": office.get("time_zone", ""), "cutoff": office["receipt_cutoff"],
+            "source_url": office.get("office_source_url", ""), "verified_on": office.get("office_verified_on", "")}
+    if not closed and local_dt.time().replace(tzinfo=None) <= cutoff:
+        return observed, info | {"effective_date": observed.isoformat(), "applied": False,
+                                 "rule": f"Received by the local cutoff {office['receipt_cutoff']}; same-day receipt"}
+    effective, skipped = cal.next_business_day(observed)
+    why = f"received on a closed day ({closed})" if closed else f"received after the local cutoff {office['receipt_cutoff']}"
+    return effective, info | {"effective_date": effective.isoformat(), "applied": True, "skipped": skipped,
+                              "rule": f"Operator-confirmed office rule: {why}, so receipt counts on the next "
+                                      "agency business day"}
+
+
+def response_deadline(pack: dict, cal: BusinessCalendar, receipt: date, trigger: str,
+                      adjustment: dict | None = None, office: dict | None = None) -> tuple[date, dict]:
     rule = pack["response"]
     due, skipped = cal.add_business_days(receipt, rule["days"])
+    extra = {}
+    if adjustment:
+        extra.update(observed_receipt=adjustment["observed_date"], effective_receipt=receipt.isoformat(),
+                     receipt_adjustment=adjustment)
+    if office:
+        start = date.fromisoformat(adjustment["observed_date"]) if adjustment else receipt
+        extra["office_calendar"] = office | {"overrides": [
+            [d.isoformat(), "open" if v[0] else "closed", v[1], v[2] if len(v) > 2 else ""]
+            for d, v in sorted(cal.office.items()) if start <= d <= due]}
     return due, _basis(
         pack, rule=rule["label"], citation=rule["citation"], trigger=trigger,
         start_date=receipt.isoformat(), days=rule["days"], unit="business days", skipped=skipped,
-        limitations=pack["limitations"],
+        limitations=pack["limitations"], **extra,
     )
 
 

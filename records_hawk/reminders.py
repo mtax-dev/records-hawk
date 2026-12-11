@@ -34,11 +34,12 @@ def run_reminders(hawk: Hawk) -> dict:
                               " VALUES (?,?,?,?,?,?)", (case_id, key, kind, message, due, utcnow()))
         created += cur.rowcount
 
-    rows = hawk.all("SELECT d.*, c.jurisdiction, c.token FROM deadlines d JOIN cases c ON c.id=d.case_id"
+    rows = hawk.all("SELECT d.*, c.jurisdiction, c.token, c.agency_id FROM deadlines d JOIN cases c ON c.id=d.case_id"
                     " WHERE d.active=1 AND d.due_on IS NOT NULL AND c.status != 'closed'")
     for d in rows:
         due = date.fromisoformat(d["due_on"])
-        cal = hawk.calendar(d["jurisdiction"])
+        # The agency's office calendar drives its own response clock; appeal bodies keep the jurisdiction calendar.
+        cal = hawk.calendar(d["jurisdiction"], d["agency_id"] if d["kind"] == "response" else None)
         label = "Response" if d["kind"] == "response" else "Appeal"
         if due < today:
             action = ("draft a follow-up or record a deemed denial" if d["kind"] == "response"

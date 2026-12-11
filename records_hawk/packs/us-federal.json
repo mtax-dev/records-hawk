@@ -44,8 +44,12 @@
     "appeal_subject": "FOIA appeal: $title [$token]",
     "appeal_body": "To the FOIA appeal authority, $agency_name:\n\nI appeal the determination dated $notice_on on my FOIA request \"$title\" (reference $token).\n\nGrounds for appeal:\n[State why the withholding, search or fee decision was incorrect. Attach the request and the determination letter.]\n\nI ask that the appeal authority review the adequacy of the search and release all reasonably segregable, non-exempt records.\n\n$requester_block\n"
   },
+  "directory_links": [
+    {"label": "FOIA.gov agency search (official)", "url": "https://www.foia.gov/agency-search.html"},
+    {"label": "FOIA.gov developer API (agency metadata documentation)", "url": "https://www.foia.gov/developer/"}
+  ],
   "example_agencies": [
-    {"name": "U.S. Environmental Protection Agency (FOIA program)", "role": "Agency FOIA office", "official_url": "https://www.epa.gov/foia/foia-request-process", "submission_method": "portal", "appeal_url": "https://www.epa.gov/foia/foia-request-process", "notes": "Official page describes how to submit requests and appeals. Copy the current intake route from that page; Records Hawk ships no contact details."},
-    {"name": "U.S. Department of Justice (Office of Information Policy and components)", "role": "Component FOIA office", "official_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "submission_method": "portal", "appeal_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "notes": "DOJ components each have their own intake. The OIP general-inquiries email does not accept FOIA requests; use the official submission route on this page."}
+    {"name": "U.S. Environmental Protection Agency (FOIA program)", "aliases": ["EPA", "Environmental Protection Agency"], "role": "Agency FOIA office", "official_url": "https://www.epa.gov/foia/foia-request-process", "submission_method": "portal", "appeal_url": "https://www.epa.gov/foia/foia-request-process", "notes": "Official page describes how to submit requests and appeals. Copy the current intake route from that page; Records Hawk ships no contact details."},
+    {"name": "U.S. Department of Justice (Office of Information Policy and components)", "aliases": ["DOJ", "OIP", "Justice Department"], "role": "Component FOIA office", "official_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "submission_method": "portal", "appeal_url": "https://www.justice.gov/oip/submit-and-track-request-or-appeal", "notes": "DOJ components each have their own intake. The OIP general-inquiries email does not accept FOIA requests; use the official submission route on this page."}
   ]
 }

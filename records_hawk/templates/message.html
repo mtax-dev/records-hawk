@@ -44,7 +44,16 @@
 <section class="panel">
   <h2>Classify for <a href="{{ url_for('case_detail', case_id=case.id) }}">{{ case.token }}</a></h2>
   {% if msg.classified %}<p class="muted">Already classified or reviewed.</p>{% endif %}
-  <p>Record what this message means. Records Hawk does not guess from keywords.</p>
+  {% if suggestions %}
+  <h3>Suggested details to review</h3>
+  <ul class="list">
+    {% for item in suggestions %}
+      <li><a href="{{ url_for('event_form', case_id=case.id, kind=item.kind, message=msg.id, suggested=1) }}">{{ EVENT_KINDS[item.kind].label }} · {{ item.value }}</a>
+        <br><q class="muted">{{ item.excerpt }}</q></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p>Confirm the details against the original message before recording any event.</p>
   <ul class="chips">
     {% for k in ('receipt','acknowledgement','extension','fee_estimate','clarification_requested','determination','records_received','appeal_decision','note') %}
       <li><a href="{{ url_for('event_form', case_id=case.id, kind=k, message=msg.id) }}">{{ EVENT_KINDS[k].label }}</a></li>

@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from string import Template
 from typing import Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import deadlines as dl
 from .calendar import BusinessCalendar
@@ -57,8 +58,31 @@ RECEIPT_BASES = {
     "portal": "Portal confirmation",
     "delivery": "Delivery proof (certified mail, courier, fax report)",
     "in_person": "Hand delivery receipt",
+    "email_timestamp": "Email timestamp (agency mailbox received time)",
     "operator": "Operator judgment (documented in summary)",
 }
+# Only explicit portal/email timestamps may move receipt past an operator-confirmed office cutoff.
+TIMESTAMP_BASES = ("portal", "email_timestamp")
+
+
+def local_receipt(tz_name: str, day: date, raw: str) -> datetime:
+    """Parse 'HH:MM' (office local time on `day`) or an ISO timestamp with offset into the office's zone."""
+    tz = ZoneInfo(tz_name)
+    if re.fullmatch(r"\d{1,2}:\d{2}", raw):
+        hh, mm = (int(x) for x in raw.split(":"))
+        if hh > 23 or mm > 59:
+            raise ValueError("Use 24-hour HH:MM.")
+        return datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz)
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("Use HH:MM (office local time) or an ISO timestamp such as 2026-12-01T17:45-05:00.") from None
+    if dt.tzinfo is None:
+        raise ValueError("Include the UTC offset shown on the portal or email, e.g. -05:00.")
+    dt = dt.astimezone(tz)
+    if dt.date() != day:
+        raise ValueError(f"That timestamp falls on {dt.date()} in {tz_name}; record that date as received.")
+    return dt
 CLOSE_REASONS = {
     "fulfilled": "Records received / request fulfilled",
     "withdrawn": "Withdrawn by requester",
@@ -178,9 +202,43 @@ class Hawk:
                 fh.write(secrets.token_bytes(32))
         return path.read_bytes()
 
-    def calendar(self, jurisdiction: str) -> BusinessCalendar:
+    def calendar(self, jurisdiction: str, agency_id: int | None = None) -> BusinessCalendar:
+        """Jurisdiction calendar; with agency_id, that office's source-backed overrides take precedence.
+        Pass agency_id only for the agency's own response clock, never for an independent appeal body."""
         rows = self.db.execute("SELECT day, note FROM closures WHERE jurisdiction IN ('*', ?)", (jurisdiction,))
-        return BusinessCalendar({date.fromisoformat(r["day"]): r["note"] for r in rows})
+        office = {date.fromisoformat(r["day"]): (bool(r["is_open"]), r["note"], r["source_url"])
+                  for r in self.agency_days(agency_id)} if agency_id else None
+        return BusinessCalendar({date.fromisoformat(r["day"]): r["note"] for r in rows}, office=office)
+
+    def agency_days(self, agency_id: int):
+        return self.all("SELECT * FROM agency_days WHERE agency_id=? ORDER BY day", (agency_id,))
+
+    def add_agency_day(self, agency_id: int, form: dict) -> None:
+        g = lambda k: (form.get(k) or "").strip()  # noqa: E731
+        errors = {}
+        if not self.agency(agency_id):
+            errors["agency"] = "Unknown agency."
+        if not parse_date(g("day")):
+            errors["day"] = "Use YYYY-MM-DD."
+        if g("is_open") not in ("0", "1"):
+            errors["is_open"] = "Choose open or closed."
+        if not g("note"):
+            errors["note"] = "Describe the override (e.g. 'Office closed: county holiday')."
+        if not g("source_url").startswith("https://"):
+            errors["source_url"] = "Link the official https page that states this office schedule."
+        if errors:
+            raise ValidationError(errors)
+        self.db.execute("INSERT OR REPLACE INTO agency_days (agency_id, day, is_open, note, source_url, created_at)"
+                        " VALUES (?,?,?,?,?,?)", (agency_id, g("day"), int(g("is_open")), g("note")[:300],
+                                                  g("source_url"), utcnow()))
+        self.db.commit()
+
+    def office_info(self, agency) -> dict | None:
+        """Office-calendar provenance recorded in a response basis; None keeps the previous basis shape."""
+        if not (agency["office_source_url"] or self.agency_days(agency["id"])):
+            return None
+        return {k: agency[k] for k in ("time_zone", "receipt_cutoff", "cutoff_confirmed", "office_source_url",
+                                       "office_verified_on")} | {"agency": agency["name"]}
 
     def one(self, sql: str, args=()):
         return self.db.execute(sql, args).fetchone()
@@ -227,9 +285,29 @@ class Hawk:
         f = {k: (form.get(k) or "").strip() for k in (
             "jurisdiction", "name", "role", "submission_method", "submission_email", "portal_url",
             "mailing_address", "form_url", "appeal_method", "appeal_email", "appeal_url", "appeal_notes",
-            "source_url", "verified_on", "notes")}
+            "source_url", "verified_on", "notes", "time_zone", "receipt_cutoff", "office_source_url",
+            "office_verified_on")}
         form_required = 1 if form.get("form_required") else 0
+        cutoff_confirmed = 1 if form.get("cutoff_confirmed") else 0
         errors: dict[str, str] = {}
+        if f["time_zone"]:
+            try:
+                ZoneInfo(f["time_zone"])
+            except (ZoneInfoNotFoundError, ValueError):
+                errors["time_zone"] = "Use an IANA time zone such as America/New_York."
+        if f["receipt_cutoff"]:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", f["receipt_cutoff"]):
+                errors["receipt_cutoff"] = "Use 24-hour HH:MM, e.g. 16:30."
+            elif not f["time_zone"]:
+                errors["time_zone"] = "A receipt cutoff needs the office's time zone."
+        if cutoff_confirmed and not f["receipt_cutoff"]:
+            errors["receipt_cutoff"] = "Enter the cutoff time you confirmed."
+        if f["time_zone"] or f["receipt_cutoff"] or f["office_source_url"]:
+            if not f["office_source_url"].startswith("https://"):
+                errors["office_source_url"] = "Link the official https page stating the office hours or receipt rule."
+            office_checked = parse_date(f["office_verified_on"])
+            if not office_checked or office_checked > self.today():
+                errors["office_verified_on"] = "Enter the date you checked the office rule (not in the future)."
         if f["jurisdiction"] not in all_packs():
             errors["jurisdiction"] = "Choose a jurisdiction."
         if not f["name"]:
@@ -264,8 +342,8 @@ class Hawk:
         if errors:
             raise ValidationError(errors)
         now = utcnow()
-        cols = list(f.keys()) + ["form_required"]
-        vals = list(f.values()) + [form_required]
+        cols = list(f.keys()) + ["form_required", "cutoff_confirmed"]
+        vals = list(f.values()) + [form_required, cutoff_confirmed]
         if agency_id:
             sets = ", ".join(f"{c}=?" for c in cols)
             self.db.execute(f"UPDATE agencies SET {sets}, updated_at=? WHERE id=?", (*vals, now, agency_id))
@@ -458,6 +536,26 @@ class Hawk:
                             (case_id,)):
                 errors["kind"] = "Record the request filing first (send it or record a manual handoff)."
             data["receipt_basis"] = g("receipt_basis")
+            agency = self.agency(case["agency_id"])
+            office_cal = self.calendar(case["jurisdiction"], agency["id"])
+            local_dt = None
+            if g("receipt_time"):
+                data["receipt_time"] = g("receipt_time")[:40]
+                usable = agency["time_zone"] and agency["receipt_cutoff"] and agency["cutoff_confirmed"]
+                if g("receipt_basis") not in TIMESTAMP_BASES:
+                    errors["receipt_time"] = "A receipt time is used only with a portal or email timestamp."
+                elif not usable:
+                    warnings.append("Receipt time stored for the record only: this agency has no confirmed office "
+                                    "cutoff and time zone, so the date-only rule applies.")
+                elif when:
+                    try:
+                        local_dt = local_receipt(agency["time_zone"], when, g("receipt_time"))
+                    except ValueError as exc:
+                        errors["receipt_time"] = str(exc)
+            effective, adjustment = (dl.effective_receipt(office_cal, when, local_dt, dict(agency))
+                                     if when else (None, None))
+            if adjustment:
+                data.update(observed_at=adjustment["observed_at"], effective_receipt_date=effective.isoformat())
         elif kind == "acknowledgement":
             data["tracking_number"] = g("tracking_number")[:100]
         elif kind in ("extension", "manual_due_date"):
@@ -521,7 +619,12 @@ class Hawk:
         trigger = f"{event_label(kind)} on {when} (timeline entry #{event_id})"
 
         if kind == "receipt":
-            due, basis = dl.response_deadline(pack, cal, when, trigger + f"; basis: {RECEIPT_BASES[data['receipt_basis']]}")
+            due, basis = dl.response_deadline(pack, office_cal, effective,
+                                              trigger + f"; basis: {RECEIPT_BASES[data['receipt_basis']]}",
+                                              adjustment=adjustment, office=self.office_info(agency))
+            if adjustment and adjustment["applied"]:
+                warnings.append(f"Receipt observed {adjustment['observed_at']} counts as received "
+                                f"{effective} under the confirmed office rule; check the agency's live instructions.")
             self._set_deadline(case_id, "response", due, "computed", basis, event_id, "Receipt date re-recorded")
         elif kind in ("extension", "manual_due_date"):
             dkind = data["deadline_kind"]

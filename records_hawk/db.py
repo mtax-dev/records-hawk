@@ -175,6 +175,19 @@ CREATE TABLE IF NOT EXISTS closures (
   UNIQUE(day, jurisdiction)
 );
 
+-- Source-backed per-agency (office) calendar overrides; they take precedence over jurisdiction-wide closures
+-- for that agency's response clock only. Appeal estimates keep using the jurisdiction calendar.
+CREATE TABLE IF NOT EXISTS agency_days (
+  id INTEGER PRIMARY KEY,
+  agency_id INTEGER NOT NULL REFERENCES agencies(id),
+  day TEXT NOT NULL,
+  is_open INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(agency_id, day)
+);
+
 CREATE TABLE IF NOT EXISTS imap_state (
   mailbox TEXT PRIMARY KEY,
   uidvalidity TEXT NOT NULL,
@@ -192,6 +205,24 @@ def connect(path: Path) -> sqlite3.Connection:
     return conn
 
 
+# Additive v0.2 columns. Defaults keep existing routes on the previous (date-only, jurisdiction calendar) behavior.
+ADDED_COLUMNS = {
+    "agencies": {
+        "time_zone": "TEXT NOT NULL DEFAULT ''",
+        "receipt_cutoff": "TEXT NOT NULL DEFAULT ''",
+        "cutoff_confirmed": "INTEGER NOT NULL DEFAULT 0",
+        "office_source_url": "TEXT NOT NULL DEFAULT ''",
+        "office_verified_on": "TEXT NOT NULL DEFAULT ''",
+    },
+}
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
-    conn.commit()
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for table, cols in ADDED_COLUMNS.items():
+            have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for name, ddl in cols.items():
+                if name not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")

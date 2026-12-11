@@ -46,9 +46,13 @@ def federal_holidays(year: int) -> dict[date, str]:
 
 
 class BusinessCalendar:
-    def __init__(self, closures: dict[date, str] | None = None, federal: bool = True):
+    def __init__(self, closures: dict[date, str] | None = None, federal: bool = True,
+                 office: dict[date, tuple] | None = None):
+        """`office` holds source-backed per-agency overrides {day: (is_open, note, source_url)}; they win over weekends,
+        federal holidays and jurisdiction-wide closures."""
         self.closures = closures or {}
         self.federal = federal
+        self.office = office or {}
         self._cache: dict[int, dict[date, str]] = {}
 
     def _holidays(self, year: int) -> dict[date, str]:
@@ -60,6 +64,9 @@ class BusinessCalendar:
         return self._cache[year]
 
     def closed_reason(self, d: date) -> str | None:
+        if d in self.office:
+            is_open, note = self.office[d][:2]
+            return None if is_open else f"Agency closure: {note}"
         if d.weekday() == 5:
             return "Saturday"
         if d.weekday() == 6:
@@ -82,6 +89,10 @@ class BusinessCalendar:
             else:
                 counted += 1
         return d, skipped
+
+    def next_business_day(self, d: date) -> tuple[date, list[tuple[str, str]]]:
+        """First business day strictly after d, with the closed days passed over."""
+        return self.add_business_days(d, 1)
 
     def roll_forward(self, d: date) -> tuple[date, list[tuple[str, str]]]:
         skipped: list[tuple[str, str]] = []

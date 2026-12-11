@@ -16,6 +16,7 @@
     <p><strong>Response clock not started.</strong> It starts only when you record the agency's receipt.</p>
     <p class="help">{{ pack.receipt_anchor }}</p>
   {% endfor %}
+  {% if deadlines|selectattr('due_on')|list and case.status != 'closed' %}<p><a href="{{ url_for('case_ics', case_id=case.id) }}">Download deadlines (.ics)</a> <span class="help">All-day estimates with a 3-day prep reminder; event IDs stay the same when an estimate changes. No requester details or request text.</span></p>{% endif %}
   {% if history %}
   <details><summary>Superseded estimates ({{ history|length }})</summary>
     <ul class="list">{% for d in history %}<li>{{ d.kind }}: {{ d.due_on or '—' }} ({{ d.source.replace('_',' ') }}) — {{ d.superseded_reason }}</li>{% endfor %}</ul>
@@ -174,6 +175,7 @@
   <h2 id="h-close">Export and close</h2>
   <p><a class="button secondary" href="{{ url_for('case_export', case_id=case.id) }}">Download case bundle (.zip)</a>
     <span class="help">Timeline, manifest with hashes, and original evidence. Check it with <code>hawk verify-bundle</code>.</span></p>
+  <p><a href="{{ url_for('case_records_index', case_id=case.id) }}">Download released records index (.json)</a></p>
   {% if case.status != 'closed' %}
   <form method="post" action="{{ url_for('case_close', case_id=case.id) }}">
     {{ m.csrf() }}

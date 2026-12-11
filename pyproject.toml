@@ -4,13 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "records-hawk"
-version = "0.1.0"
-description = "Local, single-operator public records request tracker (US FOIA, PA RTKL, NJ OPRA)."
+version = "0.2.0"
+description = "Open-source FOIA request tracker and local public records automation for federal FOIA, Pennsylvania RTKL and New Jersey OPRA."
+keywords = ["FOIA", "public records", "right-to-know", "RTKL", "OPRA", "open government", "request tracker"]
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Records Hawk contributors" }]
 requires-python = ">=3.11"
-dependencies = ["flask>=3.0,<4", "pypdf>=6.21.4,<7"]
+dependencies = ["flask>=3.0,<4", "pypdf>=6.21.4,<7", "tzdata; platform_system == 'Windows'"]
+
+[project.urls]
+Homepage = "https://github.com/mtax-dev/records-hawk"
+Documentation = "https://github.com/mtax-dev/records-hawk#readme"
+Issues = "https://github.com/mtax-dev/records-hawk/issues"
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]

@@ -18,6 +18,13 @@
 </form>
 
 {% if pack %}
+<section class="panel" aria-labelledby="h-find">
+  <h2 id="h-find">Find the agency</h2>
+  {% include 'agency_search.html' %}
+  {% if results is not none %}{% include 'agency_results.html' %}{% endif %}
+  <p class="help">Official directories: {% for l in pack.get('directory_links', []) %}<a href="{{ l.url }}" target="_blank" rel="noreferrer noopener">{{ l.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</section>
+
 <form method="post" action="{{ url_for('case_new') }}" class="panel">
   {{ m.csrf() }}
   <input type="hidden" name="jurisdiction" value="{{ pack.code }}">

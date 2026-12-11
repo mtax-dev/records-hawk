@@ -177,10 +177,18 @@ def import_raw(hawk: Hawk, raw: bytes, source: str = "upload", mailbox: str = ""
     if len(raw) > hawk.cfg.max_message_bytes:
         raise ValidationError({"file": "Message exceeds the size limit."})
     digest = sha256(raw)
+    parsed = parse_message(raw, hawk.cfg.max_attachment_bytes)
+    with hawk.db:
+        # Check duplicates inside the same write transaction so IMAP and the file drop may overlap.
+        hawk.db.execute("BEGIN IMMEDIATE")
+        return _store_message(hawk, raw, digest, parsed, source, mailbox, uid, actor)
+
+
+def _store_message(hawk: Hawk, raw: bytes, digest: str, p: dict, source: str,
+                   mailbox: str, uid: int | None, actor: str) -> dict:
     dup = hawk.one("SELECT id, case_id FROM messages WHERE raw_sha256=?", (digest,))
     if dup:
         return {"status": "duplicate", "message": dup["id"], "case_id": dup["case_id"], "reason": "identical bytes"}
-    p = parse_message(raw, hawk.cfg.max_attachment_bytes)
     if p["message_id"]:
         dup = hawk.one("SELECT id, case_id FROM messages WHERE message_id=?", (p["message_id"],))
         if dup:
@@ -210,7 +218,6 @@ def import_raw(hawk: Hawk, raw: bytes, source: str = "upload", mailbox: str = ""
         hawk._event(case_id, "correspondence_received", hawk.today(),
                     f"From {p['from']}: {p['subject']} ({reason}).{note} Classify it in the Inbox.",
                     {"message_id": row_id}, eid, actor)
-    hawk.db.commit()
     return {"status": status, "message": row_id, "case_id": case_id, "reason": reason,
             "attachments": len(p["attachments"]), "skipped": len(p["skipped"])}
 

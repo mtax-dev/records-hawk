@@ -61,6 +61,7 @@
     </tbody>
   </table>
   {% else %}<p class="muted">No estimated deadlines in the next two weeks.</p>{% endif %}
+  <p><a href="{{ url_for('deadlines_ics') }}">Download all active deadlines (.ics)</a></p>
 </section>
 </div>
 

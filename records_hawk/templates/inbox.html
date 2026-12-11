@@ -16,7 +16,7 @@
   <form method="post" action="{{ url_for('inbox_sync') }}" class="inline">
     {{ m.csrf() }}
     <button type="submit" class="secondary" {% if not imap %}disabled aria-describedby="imap-help"{% endif %}>Sync IMAP now</button>
-    {% if not imap %}<span class="help" id="imap-help">IMAP is not configured (see Settings). The scheduled <code>hawk worker</code> also syncs.</span>{% endif %}
+    {% if not imap %}<span class="help" id="imap-help">Configure IMAP in Settings, or schedule <code>hawk worker --mail-drop PATH</code> to import exported .eml files.</span>{% endif %}
   </form>
 </section>
 

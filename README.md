@@ -1,23 +1,34 @@
-# Records Hawk
+# Records Hawk | Open-source FOIA and public records request tracker
 
-Records Hawk is a local, single-operator tracker for public-records requests under US federal FOIA, the Pennsylvania Right-to-Know Law (RTKL) and the New Jersey Open Public Records Act (OPRA). It helps you draft a specific request, file it by email or record a manual portal or mail handoff, and capture agency receipt. It then tracks deadline estimates with their reasoning, threads agency replies, and prepares follow-ups and appeals. Finally, it exports a verifiable case bundle.
+Records Hawk is a free, open-source public records request tracker for the U.S. Freedom of Information Act (FOIA), Pennsylvania Right-to-Know Law (RTKL), and New Jersey Open Public Records Act (OPRA). Find the responsible agency, draft and file a request, track response and appeal deadlines, and preserve the original correspondence and released records.
 
-It runs on your computer, binds to `127.0.0.1`, and sends no mail until you configure SMTP and confirm each message.
+The self-hosted Python app runs locally at `127.0.0.1`. It supports reviewed email filing over SMTP, read-only IMAP and scheduled `.eml` intake, a guided portal handoff, iCalendar deadline reminders, and case bundles with SHA-256 verification. It has a synthetic demo and requires no model or cloud account.
 
-> Deadlines are estimates, not legal advice. Records Hawk never makes legal determinations from message text, never files anything by itself, and never handles CAPTCHAs, logins, signatures or payments.
+Operators confirm each email filing and complete agency portal, signature, identity, and payment steps. Verify deadline estimates with the agency or appeal body.
+
+## What changed in v0.2
+
+- Search saved agency routes, official starter links, and optional FOIA.gov component metadata.
+- Record an office's published time zone, receipt cutoff and open or closed dates. Download active deadlines as an `.ics` calendar.
+- Import original mail from a watched folder. Review suggested receipt dates, tracking numbers, extensions and fees alongside the quoted source.
+- Download structured filing details, index released documents with page or row references, and report outcomes for a filing pilot.
 
 ## Contents
 
 - [Fast demo](#fast-demo)
+- [Find the right agency and track FOIA deadlines](#find-the-right-agency-and-track-foia-deadlines)
 - [Setup](#setup)
 - [Mail configuration](#mail-configuration)
+- [Gmail, Microsoft 365 and n8n email automation](docs/email-automation.md)
 - [Scheduling the worker](#scheduling-the-worker)
 - [Case lifecycle](#case-lifecycle)
+- [Export released records and measure a pilot](#export-released-records-and-measure-a-pilot)
 - [Jurisdiction matrix](#jurisdiction-matrix)
 - [Adding a jurisdiction or agency](#adding-a-jurisdiction-or-agency)
 - [Data locations and backups](#data-locations-and-backups)
 - [Accessibility and use](#accessibility-and-use)
 - [Tests](#tests)
+- [Frequently asked questions](#frequently-asked-questions)
 - [Limits](#limits)
 - [Security model](#security-model)
 - [License and references](#license-and-references)
@@ -48,7 +59,7 @@ hawk sample
 
 ## Setup
 
-You need Python 3.11 or later. The production dependencies are Flask and pypdf (pypdf is used only to prefill the verified PA OOR form).
+You need Python 3.11 or later. Records Hawk uses Flask and uses pypdf to prefill the verified PA OOR form. On Windows, installation also includes the IANA time zone database.
 
 ```sh
 pip install -e .            # or: pip install -e ".[test]"
@@ -68,10 +79,24 @@ On first run the dashboard shows an empty state. From there you can load the syn
 | `RH_HOST` / `RH_PORT` | `127.0.0.1` / `5000` | Bind address. Non-loopback hosts are refused. |
 | `RH_ALLOW_REMOTE` | unset | Set to `1` only behind your own authenticated TLS proxy |
 | `RH_MAX_ATTACHMENT_MB` | `25` | Per-file limit for uploads and inbound attachments |
+| `RH_MAIL_DROP_DIR` | unset | Optional local folder of original `.eml` files for scheduled intake |
+
+### Upgrade from v0.1
+
+Stop the server and scheduled worker, copy the full data directory, then install the new version in the existing environment. Open the app against the same data directory. SQLite adds the office calendar fields when the app starts and preserves the saved deadlines and original evidence.
+
+## Find the right agency and track FOIA deadlines
+
+1. Open **Agencies → Find an agency** and search by name, abbreviation or municipality. Results include saved routes and official starter links. Open the official directory if the starter list does not include your agency. Check the current form, submission method and contact before saving the route.
+2. To add federal component names in bulk, download JSON from FOIA.gov's `agency_components` endpoint and import it from the official directories section. The importer keeps searchable names and source URLs. Check the agency's current intake before filing. [Federal component directory API](https://www.foia.gov/developer/) · [Pennsylvania Agency Open Records Officer search](https://www.openrecords.pa.gov/RTKL/AOROSearch.cfm) · [New Jersey OPRA Central](https://www.nj.gov/opra/)
+3. Add the receiving office's verified time zone, cutoff or date overrides on its **Edit route** page. When recording a receipt with a supported timestamp, enter the office-local time as shown in the source. The deadline explanation records the effective date, the office rule and days skipped. For a date-only receipt, enter the date supplied by the receiving office.
+4. Download the case's `.ics` calendar or all active deadlines from the dashboard. Events are all-day estimates with preparation reminders. Each event has a stable identifier, although update handling depends on your calendar client. Download a fresh copy after deadline changes.
 
 ## Mail configuration
 
 All mail settings come from environment variables. Passwords are never stored in the database or shown in the UI.
+
+For an approved mail provider, configure SMTP and IMAP below. For Gmail, Microsoft 365, or a workflow that exports mail, use the local `.eml` connector. [Email automation and provider setup](docs/email-automation.md)
 
 **Sandbox is the default.** In sandbox mode, filing writes the exact `.eml` to `<data>/outbox/` and reports "SANDBOX: nothing was delivered". Live sending needs `RH_MAIL_MODE=live` and every SMTP field.
 
@@ -114,7 +139,7 @@ export RH_PLUS_ADDRESSING=1           # optional: Reply-To you+rh-abc123@… car
   Anything that points to several cases, points to none, or was sent to an unconfigured mailbox goes to **Needs linking**.
 - **Duplicates:** messages are deduplicated by raw SHA-256 and by Message-ID. Copies of your own sent messages are recognised and skipped.
 - **Storage:** the raw message is always stored, even when parsing fails. Attachments are stored separately with safe filenames and SHA-256 hashes, within the size limit. HTML is converted to plain text and never rendered. Links are never fetched. Auto-replies and bounces are flagged and never start a clock.
-- **Classification:** a matched message changes nothing until you classify it as an event, such as receipt, extension, fee, determination or records.
+- **Classification.** For a linked message, review any suggested date, tracking number, extension, or fee alongside the quoted source. Confirm and record the event only after checking the original.
 
 ## Scheduling the worker
 
@@ -130,6 +155,8 @@ It never sends mail. Example cron entry, every 30 minutes:
 ```cron
 */30 * * * * cd /path/to/records-hawk && RH_DATA_DIR=/path/to/instance .venv/bin/hawk worker --json >> worker.log 2>&1
 ```
+
+To collect original messages exported by another application, add `--mail-drop /path/to/agency-mail` to the command or set `RH_MAIL_DROP_DIR`. Use `--no-imap` for file-only intake.
 
 The worker queues three kinds of reminder:
 
@@ -155,6 +182,19 @@ Each reminder has a unique key, so re-runs never duplicate it, and it resolves i
 
 Statuses: draft, filed, awaiting response, extended, clarification, fee pending, granted, partial, denied, no response, records received, appeal filed, appeal decided, closed.
 
+## Export released records and measure a pilot
+
+The manual filing screen exports the exact draft, attachment metadata and route details as `records-hawk-handoff/1` JSON. Use it to prepare an agency portal submission and keep the confirmation with the case.
+
+On an evidence item, tag a released bid tabulation, award notice, executed contract, purchase order or invoice and enter a page, worksheet or row reference. The case's `released-records.json` indexes these documents with their original file paths, SHA-256 hashes, and source references. The complete ZIP includes the same index and original bytes, ready for a downstream process such as a procurement or public spending analysis.
+
+```sh
+hawk pilot-report --since YYYY-MM-DD --json
+hawk verify-bundle case.zip
+```
+
+The pilot report counts recorded filings, median time from case creation to recorded filing, automatic and manual reply links, and cases with released documents. The automatic-link share measures coverage among linked messages. Use a manual sample to measure accuracy. By default the case counts exclude synthetic agencies, and the filing counts exclude sandbox outbox messages. Add `--include-demo` to include them.
+
 ## Jurisdiction matrix
 
 Packs were checked on 2026-12-11 (pack version `2026.12.11`). Each pack lists its official sources in `records_hawk/packs/*.json` and on the Jurisdictions page.
@@ -170,7 +210,19 @@ Packs were checked on 2026-12-11 (pack version `2026.12.11`). Each pack lists it
 | Form | No universal form; agency intake | OOR standard form (agencies must accept it); optional prefill of the verified PDF | Agency-adopted official form |
 | Official examples (links only) | EPA, DOJ OIP | PA Office of Administration, City of Bethlehem | NJ Department of Environmental Protection, City of Wildwood |
 
-**Calendar.** Weekends and the federal holidays on the OPM list are skipped, including observed shifts (for example, 1 January 2028 is observed on 31 December 2027). State holidays, Inauguration Day and agency closures are **not** built in. Add them under Settings → Closures. A closure affects new estimates only. Existing estimates stay as they were calculated.
+### Federal FOIA requests
+
+Use the federal department or component that holds the records. Records Hawk tracks the component's receipt and lets you enter the appeal date from its determination letter. [How to make a federal FOIA request](https://www.foia.gov/how-to.html) · [DOJ statutory reference](https://www.justice.gov/oip/freedom-information-act-5-usc-552)
+
+### Pennsylvania Right-to-Know requests
+
+Find the public body's Agency Open Records Officer. Use the agency's instructions and the OOR standard request form where applicable. Records Hawk can prefill the verified OOR PDF and help assemble the request, response, and related evidence for an OOR appeal. [OOR request guide](https://www.openrecords.pa.gov/RTKL/HowToFile.cfm) · [OOR appeal filing guide](https://www.openrecords.pa.gov/Appeals/HowToFile.cfm)
+
+### New Jersey OPRA requests
+
+Locate the custodian and the form adopted by that agency. Records Hawk tracks the ordinary response estimate and retains evidence for the GRC complaint process. Review any statutory exception and complete the GRC's complaint form yourself if you choose that route. [GRC response timing](https://www.nj.gov/grc/public/complaints/time.html) · [GRC complaint form and instructions](https://nj.gov/grc/register/)
+
+**Calendar.** The baseline skips weekends and observed federal holidays. Add state dates under **Settings → Closures** and office-specific exceptions on the agency route. Agency-specific rules apply to response estimates. Appeal estimates use the applicable jurisdiction settings and the appeal body's instructions. Calendar edits apply to new estimates and keep the historical calculation. [OPM federal holidays](https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/)
 
 For portal and mail filings, bring the saved draft into line with the text you actually submitted before recording the handoff. Keep the receipt and any signed forms with the case. A sent message or portal confirmation may precede the designated office's receipt.
 
@@ -191,7 +243,7 @@ For portal and mail filings, bring the saved draft into line with the text you a
 - a portal URL;
 - a postal address.
 
-Also enter the official form link, whether the form is required, the appeal route and notes, the official source URL, and the date you checked it, then tick the attestation. A route that was verified more than a year ago shows a re-check warning. Records Hawk ships no contact directory, and pack examples are official links only.
+Enter any required form, the appeal route, and the official source URL. Confirm the date you checked it. A route older than a year shows a re-check warning. Starter links help you find the correct office, while your saved route records the actual destination.
 
 **Jurisdiction pack.** Copy `records_hawk/packs/us-pa.json` to a new file and edit it:
 
@@ -256,6 +308,28 @@ The tests are deterministic. They use fixed dates, synthetic `.example` addresse
 - bundle tamper detection.
 
 The optional GitHub Actions workflow is `.github/workflows/test.yml`.
+
+## Frequently asked questions
+
+### Can I automate a Freedom of Information Act request?
+
+Records Hawk prepares the request, sends an email filing after your confirmation, tracks the agency receipt and deadline, imports agency replies, and prepares follow-ups and appeals. When an agency uses a portal or paper form, download the filing details and record your submission confirmation in Records Hawk.
+
+### Which public records laws are supported?
+
+The repository includes versioned federal FOIA, Pennsylvania RTKL and New Jersey OPRA rule packs. Use the jurisdiction matrix to see which clock starts the estimate, which forms apply, and where appeals go.
+
+### Does the FOIA tracker require an email provider API key?
+
+No API key is required for the sandbox, manual file import or ordinary SMTP and IMAP. Optional FOIA.gov metadata uses the API's access rules. Providers that require OAuth can use an authorized external workflow to export mail to the local drop.
+
+### Can I import emails from Gmail or Microsoft Outlook?
+
+Yes. Import an original `.eml` file in the Inbox or schedule a drop folder. The app uses the original reply headers and case references to match agency correspondence. [Gmail, Microsoft 365 and n8n setup](docs/email-automation.md)
+
+### Can another tool read the exported records?
+
+Yes. Each case ZIP contains a versioned JSON manifest, timeline, original records and a released records index. Use the file hashes to check the documents before importing them.
 
 ## Limits
 

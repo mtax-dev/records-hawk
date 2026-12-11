@@ -85,9 +85,14 @@
     "appeal_subject": "Right-to-Know Law appeal: $title [$token]",
     "appeal_body": "To the appeals officer:\n\nI appeal the denial (or deemed denial) dated $notice_on of my Right-to-Know Law request \"$title\" to $agency_name (reference $token).\n\nGrounds for appeal:\n[Address each reason the agency gave for denial and state why the records are public records.]\n\nAttached: the original request and the agency's response, if any.\n\n$requester_block\n"
   },
+  "directory_links": [
+    {"label": "OOR Agency Open Records Officer (AORO) search", "url": "https://www.openrecords.pa.gov/RTKL/AOROSearch.cfm"}
+  ],
   "example_agencies": [
     {
       "name": "Pennsylvania Office of Administration",
+      "aliases": ["OA", "PA OA", "Office of Administration"],
+      "city": "Harrisburg",
       "role": "Agency Open Records Officer",
       "official_url": "https://www.pa.gov/agencies/oa/contact-us/right-to-know-law",
       "submission_method": "email",
@@ -96,6 +101,8 @@
     },
     {
       "name": "City of Bethlehem",
+      "aliases": ["Bethlehem"],
+      "city": "Bethlehem",
       "role": "Agency Open Records Officer",
       "official_url": "https://www.bethlehem-pa.gov/meet-your-government/right-to-know-law/",
       "submission_method": "mail",

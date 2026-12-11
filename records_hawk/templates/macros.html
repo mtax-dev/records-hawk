@@ -65,6 +65,11 @@
       <dt>Citation</dt><dd>{{ d.basis.citation }}</dd>
       <dt>Trigger</dt><dd>{{ d.basis.trigger }}</dd>
       {% if d.basis.start_date %}<dt>Start</dt><dd>{{ d.basis.start_date }}{% if d.basis.days %} + {{ d.basis.days }} {{ d.basis.unit }}{% endif %}</dd>{% endif %}
+      {% if d.basis.receipt_adjustment %}{% set ra = d.basis.receipt_adjustment %}
+      <dt>Observed receipt</dt><dd>{{ ra.observed_at }}</dd>
+      <dt>Effective receipt</dt><dd>{{ ra.effective_date }} — {{ ra.rule }} (cutoff {{ ra.cutoff }} {{ ra.time_zone }}; <a href="{{ ra.source_url }}" rel="noreferrer noopener" target="_blank">office source</a>, checked {{ ra.verified_on }}){% if ra.skipped %}; passed over {% for s in ra.skipped %}{{ s[0] }} ({{ s[1] }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</dd>{% endif %}
+      {% if d.basis.office_calendar %}{% set oc = d.basis.office_calendar %}
+      <dt>Office calendar</dt><dd>{{ oc.agency }}{% if oc.office_source_url %} — <a href="{{ oc.office_source_url }}" rel="noreferrer noopener" target="_blank">office source</a>, checked {{ oc.office_verified_on }}{% endif %}{% for o in oc.overrides %}<br>{{ o[0] }} {{ o[1] }}: {{ o[2] }}{% if o[3] %} (<a href="{{ o[3] }}" rel="noreferrer noopener" target="_blank">source</a>){% endif %}{% endfor %}</dd>{% endif %}
       {% if d.basis.reason %}<dt>Reason given</dt><dd>{{ d.basis.reason }}</dd>{% endif %}
       {% if d.basis.appeal_body %}<dt>Appeal to</dt><dd>{{ d.basis.appeal_body }} — <a href="{{ d.basis.appeal_url }}" rel="noreferrer noopener" target="_blank">official instructions</a></dd>{% endif %}
       <dt>Skipped days</dt><dd>{% if d.basis.skipped %}{% for s in d.basis.skipped %}{{ s[0] }} ({{ s[1] }}){% if not loop.last %}; {% endif %}{% endfor %}{% else %}none{% endif %}</dd>

@@ -11,6 +11,7 @@
 <aside class="panel">
   <h2>Classifying message #{{ message.id }}</h2>
   <p><strong>{{ message.subject }}</strong> from {{ message.from_addr }}. Its raw .eml is used as evidence unless you choose another item.</p>
+  {% if suggestion %}<p>Check the suggested value against this excerpt before recording it.</p><blockquote>{{ suggestion.excerpt }}</blockquote>{% endif %}
 </aside>
 {% endif %}
 
@@ -26,6 +27,7 @@
   {% if kind == 'receipt' %}
     <p class="help">{{ pack.receipt_anchor }}</p>
     {{ m.select('receipt_basis', 'How do you know this date?', RECEIPT_BASES.items(), values, errors, required=true) }}
+    {{ m.input('receipt_time', 'Receipt time from the portal or email (optional)', values, errors, help='Only for a portal confirmation or email timestamp. HH:MM in the office time zone, or the exact timestamp with its offset (e.g. 2026-12-01T17:45-05:00). Used only when the agency route has a confirmed office cutoff; otherwise the date alone counts.') }}
   {% elif kind == 'acknowledgement' %}
     {{ m.input('tracking_number', 'Agency tracking number', values, errors) }}
   {% elif kind in ('extension', 'manual_due_date') %}

@@ -5,6 +5,7 @@
 <p><a href="{{ url_for('agencies') }}">← Agencies</a></p>
 <h1>{{ 'Edit' if agency_id else 'Add' }} agency route</h1>
 <p class="help">Copy every detail from the agency's official page. Do not guess addresses. If the official page lists a portal or mail only, choose that: Records Hawk will give you a manual handoff checklist instead of sending email.</p>
+{% if prefilled %}<p class="flash flash-warn" role="status">Prefilled from an official starter link or imported metadata. Open the official page, check the live instructions and copy the current route yourself before entering the date checked and attesting.</p>{% endif %}
 {% if errors %}<p class="flash flash-error" role="alert">Please fix the {{ errors|length }} problem(s) below.</p>{% endif %}
 <form method="post" class="panel">
   {{ m.csrf() }}
@@ -30,6 +31,15 @@
     {{ m.textarea('appeal_notes', 'Appeal notes', values, errors, rows=2, help='e.g. which appeals officer applies to this agency.') }}
   </fieldset>
 
+  <fieldset><legend>Office calendar and receipt cutoff (optional)</legend>
+    <p class="help">Leave blank to keep the jurisdiction calendar and date-only receipts. Fill in only from the agency's own official rules; Records Hawk never sets these from examples.</p>
+    {{ m.input('time_zone', 'Office time zone (IANA)', values, errors, help='e.g. America/New_York') }}
+    {{ m.input('receipt_cutoff', 'Local receipt cutoff (24-hour HH:MM)', values, errors, help='Requests timestamped after this time (or on a closed day) count as received the next agency business day.') }}
+    {{ m.checkbox('cutoff_confirmed', 'I confirmed on the official page that this office counts after-hours requests as received the next business day.', values, errors) }}
+    {{ m.input('office_source_url', 'Official page stating the office hours or receipt rule', values, errors, type='url') }}
+    {{ m.input('office_verified_on', 'Date checked', values, errors, type='date') }}
+  </fieldset>
+
   <fieldset><legend>Provenance</legend>
     {{ m.input('source_url', 'Official page you checked', values, errors, type='url', required=true) }}
     {{ m.input('verified_on', 'Date checked', values, errors, type='date', required=true) }}
@@ -38,4 +48,28 @@
   </fieldset>
   <button type="submit">Save route</button>
 </form>
+
+{% if agency_id %}
+<section class="panel" id="office-days" aria-labelledby="h-office-days">
+  <h2 id="h-office-days">Office open/closed days</h2>
+  <p class="help">Source-backed overrides for this office's response clock. They take precedence over weekends, federal holidays and jurisdiction-wide closures. Appeal estimates keep using the appeal body's (jurisdiction) calendar. Existing estimates are never recalculated.</p>
+  {% if office_days %}
+  <table><thead><tr><th scope="col">Day</th><th scope="col">Office</th><th scope="col">Note</th><th scope="col">Source</th><th scope="col"></th></tr></thead>
+    <tbody>{% for d in office_days %}<tr><td>{{ d.day }}</td><td>{{ 'Open' if d.is_open else 'Closed' }}</td><td>{{ d.note }}</td>
+      <td><a href="{{ d.source_url }}" target="_blank" rel="noreferrer noopener">official source</a></td>
+      <td><form method="post" action="{{ url_for('agency_day_delete', agency_id=agency_id, day_id=d.id) }}" class="inline">{{ m.csrf() }}<button type="submit" class="link">Remove</button></form></td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">No office overrides.</p>{% endif %}
+  <form method="post" action="{{ url_for('agency_day_add', agency_id=agency_id) }}">
+    {{ m.csrf() }}
+    <div class="row">
+      {{ m.input('day', 'Day', {}, {}, type='date', required=true) }}
+      {{ m.select('is_open', 'Office is', [('0', 'Closed'), ('1', 'Open')], {}, {}, required=true) }}
+    </div>
+    {{ m.input('note', 'Note', {}, {}, required=true, help="e.g. 'Borough offices closed: Election Day'") }}
+    <div class="field"><label for="day-source">Official source URL <span class="req">(required)</span></label>
+      <input id="day-source" name="source_url" type="url" required></div>
+    <button type="submit" class="secondary">Add override</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

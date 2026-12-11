@@ -35,7 +35,8 @@
   <p><strong>Subject:</strong> {{ p.subject }}</p>
   <pre class="body">{{ p.body }}</pre>
   {% if p.attachments %}<p>Attach: {% for a in p.attachments %}<a href="{{ url_for('evidence_download', eid=a.id) }}">{{ a.filename }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-  <p><a href="{{ url_for('draft_export', draft_id=d.id) }}">Download as text</a></p>
+  <p><a href="{{ url_for('draft_export', draft_id=d.id) }}">Download text</a> ·
+    <a href="{{ url_for('draft_handoff_json', draft_id=d.id) }}">Download filing details (.json)</a></p>
 </section>
 
 <form method="post" enctype="multipart/form-data" class="panel">
