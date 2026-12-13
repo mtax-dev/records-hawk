@@ -1,4 +1,17 @@
 {
   "version": 1,
-  "claims": []
+  "claims": [
+    {
+      "id": "64a1d6bbe9af46498fa50953dcb869b5",
+      "owner": "codex-readme-tq065f",
+      "work": "feat/agent-claims-board",
+      "task": "Document the claims board in the repository README",
+      "paths": [
+        "README.md"
+      ],
+      "started": "2026-12-13T21:25:12+00:00",
+      "updated": "2026-12-13T21:25:12+00:00",
+      "state": "active"
+    }
+  ]
 }
