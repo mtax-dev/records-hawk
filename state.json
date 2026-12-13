@@ -10,8 +10,9 @@
         "README.md"
       ],
       "started": "2026-12-13T21:25:12+00:00",
-      "updated": "2026-12-13T21:25:12+00:00",
-      "state": "active"
+      "updated": "2026-12-13T21:28:12+00:00",
+      "state": "done",
+      "proof": "README-only commit 2fd96bab94acf6dd2a77282f0b5ead0cbb6b1a88. Verified published text, claims workflow link, and live board link."
     }
   ]
 }
