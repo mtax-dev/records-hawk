@@ -16,6 +16,7 @@ Operators confirm each email filing and complete agency portal, signature, ident
 
 ## Contents
 
+- [Coordinating edits with Codex and Claude Code](#coordinating-edits-with-codex-and-claude-code)
 - [Fast demo](#fast-demo)
 - [Find the right agency and track FOIA deadlines](#find-the-right-agency-and-track-foia-deadlines)
 - [Setup](#setup)
@@ -33,6 +34,12 @@ Operators confirm each email filing and complete agency portal, signature, ident
 - [Limits](#limits)
 - [Security model](#security-model)
 - [License and references](#license-and-references)
+
+## Coordinating edits with Codex and Claude Code
+
+Run `python3 claims/board.py status` from the repository root before editing. Reserve the paths you plan to change under a unique session ID. Start editing after the board returns your claim ID. Record the checks you ran when you close the claim. [Live claims board](https://github.com/mtax-dev/records-hawk/blob/coordination/claims/claims.md)
+
+If another session holds an overlapping claim, coordinate with its owner. Get the repo owner's approval before releasing a stalled claim. The board is public, so use public-safe owner labels, paths, task summaries and evidence. [Claims workflow and commands](claims/README.md)
 
 ## Fast demo
 
